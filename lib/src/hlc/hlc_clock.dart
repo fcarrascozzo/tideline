@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import '../clock.dart';
 import 'hlc.dart';
 import 'hlc_exception.dart';
@@ -8,10 +10,17 @@ import 'hlc_exception.dart';
 /// than all previous ones, even if the wall clock stops or goes backwards.
 final class HlcClock {
   /// Creates a generator for the device identified by [nodeId].
-  HlcClock({required this.nodeId, required this._clock}) : _last = Hlc(physicalMs: 0, counter: 0, nodeId: nodeId);
+  HlcClock({
+    required this.nodeId,
+    required this._clock,
+    this.maxDrift = const Duration(minutes: 1),
+  }) : _last = Hlc(physicalMs: 0, counter: 0, nodeId: nodeId);
 
   /// Identifies the device that owns this clock.
   final String nodeId;
+
+  /// How far ahead of the local wall clock a receibed timestamp may be.
+  final Duration maxDrift;
 
   final Clock _clock;
 
@@ -33,7 +42,52 @@ final class HlcClock {
       throw HlcCounterOverflowException(_last.physicalMs);
     }
 
-    _last = Hlc(physicalMs: _last.physicalMs, counter: _last.counter + 1, nodeId: nodeId);
+    _last = Hlc(
+      physicalMs: _last.physicalMs,
+      counter: _last.counter + 1,
+      nodeId: nodeId,
+    );
+    return _last;
+  }
+
+  /// Absorbs a timestamp received from another device.
+  ///
+  /// Returns a new local timestamp that is greater than both [remote] and
+  /// every timestamp this clock has produced so far.
+  ///
+  /// Throws an [HlcDriftException] if [remote] is ahead of the wall clock by
+  /// more than [maxDrift], and an [HlcCounterOverflowException] if the logical
+  /// counter would exceed [Hlc.maxCounter]. The clock keeps its state when
+  /// either is thrown.
+  Hlc receive(Hlc remote) {
+    final now = _clock.nowMs();
+
+    if (remote.physicalMs - now > maxDrift.inMilliseconds) {
+      throw HlcDriftException(
+        remotePhysicalMs: remote.physicalMs,
+        localPhysicalMs: now,
+        maxDrift: maxDrift,
+      );
+    }
+
+    final physicalMs = max(now, max(_last.physicalMs, remote.physicalMs));
+
+    final sameAsLast = physicalMs == _last.physicalMs;
+    final sameAsRemote = physicalMs == remote.physicalMs;
+
+    final counter = switch ((sameAsLast, sameAsRemote)) {
+      (true, true) => max(_last.counter, remote.counter) + 1,
+      (true, false) => _last.counter + 1,
+      (false, true) => remote.counter + 1,
+      (false, false) => 0,
+    };
+
+    if (counter > Hlc.maxCounter) {
+      throw HlcCounterOverflowException(physicalMs);
+    }
+
+    _last = Hlc(physicalMs: physicalMs, counter: counter, nodeId: nodeId);
+
     return _last;
   }
 }
