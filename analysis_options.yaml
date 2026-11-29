@@ -1,0 +1,27 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    unawaited_futures: error
+    avoid_dynamic_calls: error
+
+linter:
+  rules:
+    - unawaited_futures
+    - avoid_dynamic_calls
+    - public_member_api_docs
+    - type_annotate_public_apis
+    - prefer_final_locals
+    - prefer_single_quotes
+    - prefer_relative_imports
+    - prefer_const_constructors
+    - prefer_const_constructors_in_immutables
+    - directives_ordering
+    - sort_constructors_first
+    - sort_pub_dependencies
+    - parameter_assignments
+    - avoid_void_async
