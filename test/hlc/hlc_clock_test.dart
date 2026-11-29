@@ -196,6 +196,59 @@ void main() {
       expect(hlcClock.send(), Hlc(physicalMs: 1000, counter: 0, nodeId: 'a'));
     });
   });
+
+  group('HlcClock initial state', () {
+    test('starts at zero when nothing was persisted', () {
+      final hlcClock = HlcClock(nodeId: 'a', clock: FakeClock(1000));
+
+      expect(hlcClock.last, Hlc(physicalMs: 0, counter: 0, nodeId: 'a'));
+    });
+
+    test(
+      'resumes after a persisted timestamp when the wall clock is behind',
+      () {
+        final hlcClock = HlcClock(
+          nodeId: 'a',
+          clock: FakeClock(500),
+          lastSeen: Hlc(physicalMs: 5000, counter: 3, nodeId: 'a'),
+        );
+
+        expect(hlcClock.send(), Hlc(physicalMs: 5000, counter: 4, nodeId: 'a'));
+      },
+    );
+
+    test('uses the wall clock when it is ahead of the persisted timestamp', () {
+      final hlcClock = HlcClock(
+        nodeId: 'a',
+        clock: FakeClock(1000),
+        lastSeen: Hlc(physicalMs: 800, counter: 9, nodeId: 'a'),
+      );
+
+      expect(hlcClock.send(), Hlc(physicalMs: 1000, counter: 0, nodeId: 'a'));
+    });
+
+    test('accepts a timestamp from another node but keeps its own nodeId', () {
+      final hlcClock = HlcClock(
+        nodeId: 'a',
+        clock: FakeClock(500),
+        lastSeen: Hlc(physicalMs: 5000, counter: 3, nodeId: 'b'),
+      );
+
+      expect(hlcClock.send(), Hlc(physicalMs: 5000, counter: 4, nodeId: 'a'));
+    });
+
+    test('last reflects the latest send and receive', () {
+      final clock = FakeClock(1000);
+      final hlcClock = HlcClock(nodeId: 'a', clock: clock);
+
+      final sent = hlcClock.send();
+      expect(hlcClock.last, sent);
+
+      clock.currentMs = 1010;
+      final received = hlcClock.receive(remoteAt(1005, 2));
+      expect(hlcClock.last, received);
+    });
+  });
 }
 
 Hlc remoteAt(int physicalMs, int counter) =>

@@ -10,11 +10,21 @@ import 'hlc_exception.dart';
 /// than all previous ones, even if the wall clock stops or goes backwards.
 final class HlcClock {
   /// Creates a generator for the device identified by [nodeId].
+  ///
+  /// Pass [lastSeen], the last timestamp persisted by a previous run, after a
+  /// restart. The clock then never produces a timestamp tha is smaller than
+  /// one it already produced, even if the device's wall clock is behind. Only
+  /// the time parts of [lastSeen] are used, so it may come from another node.
   HlcClock({
     required this.nodeId,
     required this._clock,
     this.maxDrift = const Duration(minutes: 1),
-  }) : _last = Hlc(physicalMs: 0, counter: 0, nodeId: nodeId);
+    Hlc? lastSeen,
+  }) : _last = Hlc(
+         physicalMs: lastSeen?.physicalMs ?? 0,
+         counter: lastSeen?.counter ?? 0,
+         nodeId: nodeId,
+       );
 
   /// Identifies the device that owns this clock.
   final String nodeId;
@@ -25,6 +35,11 @@ final class HlcClock {
   final Clock _clock;
 
   Hlc _last;
+
+  /// The lates timestamp this clock produced, or its starting point.
+  ///
+  /// The sync engine persists this value so the clock can resume after a restart.
+  Hlc get last => _last;
 
   /// Generates a new timestamp for a local event.
   ///
