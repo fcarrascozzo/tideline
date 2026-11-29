@@ -4,6 +4,11 @@
 /// close to real time while still preserving causal order between devices.
 final class Hlc implements Comparable<Hlc> {
   /// Creates a timestamp from its three parts.
+  ///
+  /// Throws a [RangeError] if [physicalMs] is not within 0..[maxPhysicalMs] or
+  /// [counter] is not within 0..[maxCounter]. Throws an [ArgumentError] if
+  /// [nodeId] does not have 1 to [maxNodeIdLength] characters, all of them
+  /// from `a-z`, `A-Z`, `0-9` or `_`.
   Hlc({required this.physicalMs, required this.counter, required this.nodeId}) {
     RangeError.checkValueInInterval(physicalMs, 0, maxPhysicalMs, 'physicalMs');
     RangeError.checkValueInInterval(counter, 0, maxCounter, 'counter');
@@ -12,11 +17,13 @@ final class Hlc implements Comparable<Hlc> {
       throw ArgumentError.value(
         nodeId,
         'nodeId',
-        'Must be non-empty and contain only a-z, A-Z, 0-9 or _',
+        'Must have 1 to $maxNodeIdLength characters from a-z, A-Z, 0-9 or _',
       );
     }
   }
 
+  /// Parses text produced by [encode].
+  ///
   /// Throws a [FormatException] if [source] is not in the canonical format:
   /// 12 lowercase hex digits, a dash, 4 lowercase hex digits, a dash and the
   /// node id.
@@ -40,9 +47,12 @@ final class Hlc implements Comparable<Hlc> {
   /// Largest [counter] that fits in 16 bits (4 hexadecimal digits).
   static const int maxCounter = 0xFFFF;
 
+  /// Longest accepted [nodeId], in characters.
+  static const int maxNodeIdLength = 64;
+
   static const int _physicalHexDigits = 12;
   static const int _counterHexDigits = 4;
-  static const String _nodeIdSource = r'[A-Za-z0-9_]+';
+  static const String _nodeIdSource = '[A-Za-z0-9_]{1,$maxNodeIdLength}';
 
   static final RegExp _nodeIdPattern = RegExp('^$_nodeIdSource\$');
 

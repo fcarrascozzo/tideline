@@ -8,8 +8,14 @@ import 'hlc_exception.dart';
 ///
 /// Keeps the last timestamp it produced, so every new timestamp is greater
 /// than all previous ones, even if the wall clock stops or goes backwards.
+///
+/// The [nodeId] must be unique per device. The clock does not detect two
+/// devices sharing one; it still orders correctly, but two timestamps could
+/// then be identical.
 final class HlcClock {
   /// Creates a generator for the device identified by [nodeId].
+  ///
+  /// Throws an [ArgumentError] if [maxDrift] is negative.
   ///
   /// Pass [lastSeen], the last timestamp persisted by a previous run, after a
   /// restart. The clock then never produces a timestamp that is smaller than
@@ -24,7 +30,11 @@ final class HlcClock {
          physicalMs: lastSeen?.physicalMs ?? 0,
          counter: lastSeen?.counter ?? 0,
          nodeId: nodeId,
-       );
+       ) {
+    if (maxDrift.isNegative) {
+      throw ArgumentError.value(maxDrift, 'maxDrift', 'Must not be negative');
+    }
+  }
 
   /// Identifies the device that owns this clock.
   final String nodeId;
@@ -49,21 +59,9 @@ final class HlcClock {
   Hlc send() {
     final now = _clock.nowMs();
 
-    if (now > _last.physicalMs) {
-      _last = Hlc(physicalMs: now, counter: 0, nodeId: nodeId);
-      return _last;
-    }
+    if (now > _last.physicalMs) return _commit(now, 0);
 
-    if (_last.counter >= Hlc.maxCounter) {
-      throw HlcCounterOverflowException(_last.physicalMs);
-    }
-
-    _last = Hlc(
-      physicalMs: _last.physicalMs,
-      counter: _last.counter + 1,
-      nodeId: nodeId,
-    );
-    return _last;
+    return _commit(_last.physicalMs, _last.counter + 1);
   }
 
   /// Absorbs a timestamp received from another device.
@@ -98,12 +96,19 @@ final class HlcClock {
       (false, false) => 0,
     };
 
+    return _commit(physicalMs, counter);
+  }
+
+  /// Stores and returns the next timestamp, unless its counter overflows.
+  ///
+  /// The state is only changed after the overflow check, so a failure leaves
+  /// the clock untouched.
+  Hlc _commit(int physicalMs, int counter) {
     if (counter > Hlc.maxCounter) {
       throw HlcCounterOverflowException(physicalMs);
     }
 
     _last = Hlc(physicalMs: physicalMs, counter: counter, nodeId: nodeId);
-
     return _last;
   }
 }

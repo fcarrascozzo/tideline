@@ -195,6 +195,17 @@ void main() {
 
       expect(hlcClock.send(), Hlc(physicalMs: 1000, counter: 0, nodeId: 'a'));
     });
+
+    test('absorbs a timestamp that carries its own nodeId', () {
+      hlcClock.send(); // (1000, 0)
+      clock.currentMs = 900;
+
+      final result = hlcClock.receive(
+        Hlc(physicalMs: 1000, counter: 5, nodeId: 'a'),
+      );
+
+      expect(result, Hlc(physicalMs: 1000, counter: 6, nodeId: 'a'));
+    });
   });
 
   group('HlcClock initial state', () {
@@ -247,6 +258,34 @@ void main() {
       clock.currentMs = 1010;
       final received = hlcClock.receive(remoteAt(1005, 2));
       expect(hlcClock.last, received);
+    });
+
+    test('rejects a negative maxDrift', () {
+      expect(
+        () => HlcClock(
+          nodeId: 'a',
+          clock: FakeClock(1000),
+          maxDrift: const Duration(seconds: -1),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('accepts a zero maxDrift', () {
+      final hlcClock = HlcClock(
+        nodeId: 'a',
+        clock: FakeClock(1000),
+        maxDrift: Duration.zero,
+      );
+
+      expect(
+        () => hlcClock.receive(remoteAt(1001, 0)),
+        throwsA(isA<HlcDriftException>()),
+      );
+      expect(
+        hlcClock.receive(remoteAt(1000, 0)),
+        Hlc(physicalMs: 1000, counter: 1, nodeId: 'a'),
+      );
     });
   });
 }

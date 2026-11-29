@@ -108,6 +108,23 @@ void main() {
     test('accepts valid nodeId', () {
       expect(Hlc(physicalMs: 0, counter: 0, nodeId: 'aZ09_').nodeId, 'aZ09_');
     });
+
+    test('accepts a nodeId at the maximum length', () {
+      final id = 'a' * Hlc.maxNodeIdLength;
+
+      expect(Hlc(physicalMs: 0, counter: 0, nodeId: id).nodeId, id);
+    });
+
+    test('rejects a nodeId above the maximum length', () {
+      expect(
+        () => Hlc(
+          physicalMs: 0,
+          counter: 0,
+          nodeId: 'a' * (Hlc.maxNodeIdLength + 1),
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 
   group('Hlc encoding', () {
@@ -200,6 +217,15 @@ void main() {
           reason: '"$text" should be rejected',
         );
       }
+    });
+
+    test('rejects a nodeId above the maximum length', () {
+      final tooLong = 'a' * (Hlc.maxNodeIdLength + 1);
+
+      expect(
+        () => Hlc.parse('000000000000-0000-$tooLong'),
+        throwsFormatException,
+      );
     });
   });
 }
