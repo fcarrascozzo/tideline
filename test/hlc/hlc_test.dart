@@ -55,36 +55,150 @@ void main() {
 
   group('Hlc validation', () {
     test('rejects physicalMs outside 0..maxPhysicalMs', () {
-      expect(() => Hlc(physicalMs: -1, counter: 0, nodeId: 'a'), throwsRangeError);
-      expect(() => Hlc(physicalMs: Hlc.maxPhysicalMs + 1, counter: 0, nodeId: 'a'), throwsRangeError);
+      expect(
+        () => Hlc(physicalMs: -1, counter: 0, nodeId: 'a'),
+        throwsRangeError,
+      );
+      expect(
+        () => Hlc(physicalMs: Hlc.maxPhysicalMs + 1, counter: 0, nodeId: 'a'),
+        throwsRangeError,
+      );
     });
 
     test('accepts physicalMs boundaries', () {
       expect(Hlc(physicalMs: 0, counter: 0, nodeId: 'a').physicalMs, 0);
 
-      expect(Hlc(physicalMs: Hlc.maxPhysicalMs, counter: 0, nodeId: 'a').physicalMs, Hlc.maxPhysicalMs);
+      expect(
+        Hlc(physicalMs: Hlc.maxPhysicalMs, counter: 0, nodeId: 'a').physicalMs,
+        Hlc.maxPhysicalMs,
+      );
     });
 
     test('rejects counter outside 0..maxCounter', () {
-      expect(() => Hlc(physicalMs: 0, counter: -1, nodeId: 'a'), throwsRangeError);
+      expect(
+        () => Hlc(physicalMs: 0, counter: -1, nodeId: 'a'),
+        throwsRangeError,
+      );
 
-      expect(() => Hlc(physicalMs: 0, counter: Hlc.maxCounter + 1, nodeId: 'a'), throwsRangeError);
+      expect(
+        () => Hlc(physicalMs: 0, counter: Hlc.maxCounter + 1, nodeId: 'a'),
+        throwsRangeError,
+      );
     });
 
     test('accepts counter boundaries', () {
       expect(Hlc(physicalMs: 0, counter: 0, nodeId: 'a').counter, 0);
 
-      expect(Hlc(physicalMs: 0, counter: Hlc.maxCounter, nodeId: 'a').counter, Hlc.maxCounter);
+      expect(
+        Hlc(physicalMs: 0, counter: Hlc.maxCounter, nodeId: 'a').counter,
+        Hlc.maxCounter,
+      );
     });
 
     test('rejects invalid nodeId', () {
       for (final id in ['', 'a-b', 'a b', 'a.b', 'ação']) {
-        expect(() => Hlc(physicalMs: 0, counter: 0, nodeId: id), throwsArgumentError, reason: 'nodeId "$id" should be rejected');
+        expect(
+          () => Hlc(physicalMs: 0, counter: 0, nodeId: id),
+          throwsArgumentError,
+          reason: 'nodeId "$id" should be rejected',
+        );
       }
     });
 
     test('accepts valid nodeId', () {
       expect(Hlc(physicalMs: 0, counter: 0, nodeId: 'aZ09_').nodeId, 'aZ09_');
+    });
+  });
+
+  group('Hlc encoding', () {
+    test('encodes using fixed-width lowercase hex', () {
+      final hlc = Hlc(physicalMs: 0x18c5f2a, counter: 3, nodeId: 'device_7');
+
+      expect(hlc.encode(), '0000018c5f2a-0003-device_7');
+    });
+
+    test('encodes the boundaries', () {
+      expect(
+        Hlc(physicalMs: 0, counter: 0, nodeId: 'a').encode(),
+        '000000000000-0000-a',
+      );
+      expect(
+        Hlc(
+          physicalMs: Hlc.maxPhysicalMs,
+          counter: Hlc.maxCounter,
+          nodeId: 'a',
+        ).encode(),
+        'ffffffffffff-ffff-a',
+      );
+    });
+
+    test('toString returns the encoded form', () {
+      final hlc = Hlc(physicalMs: 1, counter: 2, nodeId: 'a');
+
+      expect(hlc.toString(), hlc.encode());
+    });
+
+    test('text order matches compareTo order', () {
+      final hlcs = [
+        Hlc(physicalMs: 10, counter: 0, nodeId: 'a'),
+        Hlc(physicalMs: 10, counter: 1, nodeId: 'a'),
+        Hlc(physicalMs: 10, counter: 0, nodeId: 'b'),
+        Hlc(physicalMs: 9, counter: Hlc.maxCounter, nodeId: 'z'),
+        Hlc(physicalMs: 0x100, counter: 0, nodeId: 'a'),
+        Hlc(physicalMs: 0xff, counter: 0, nodeId: 'a'),
+        Hlc(
+          physicalMs: Hlc.maxPhysicalMs,
+          counter: Hlc.maxCounter,
+          nodeId: 'z',
+        ),
+      ];
+
+      final byCompare = [...hlcs]..sort();
+      final byText = [...hlcs]
+        ..sort((a, b) => a.encode().compareTo(b.encode()));
+
+      expect(byText, byCompare);
+    });
+  });
+
+  group('Hlc.parse', () {
+    test('round-trips with encode', () {
+      final hlcs = [
+        Hlc(physicalMs: 0, counter: 0, nodeId: 'a'),
+        Hlc(physicalMs: 0x18c5f2a, counter: 3, nodeId: 'device_7'),
+        Hlc(
+          physicalMs: Hlc.maxPhysicalMs,
+          counter: Hlc.maxCounter,
+          nodeId: 'Z9_',
+        ),
+      ];
+
+      for (final hlc in hlcs) {
+        expect(Hlc.parse(hlc.encode()), hlc);
+      }
+    });
+
+    test('rejects text that is not in the canonical format', () {
+      const invalid = [
+        '',
+        'garbage',
+        '0000018c5f2a-0003',
+        '0000018c5f2a-0003-',
+        '0000018c5f2a-0003-a-b',
+        '0000018C5F2A-0003-a',
+        '18c5f2a-0003-a',
+        '0000018c5f2a-00003-a',
+        'gggggggggggg-0003-a',
+        ' 0000018c5f2a-0003-a',
+      ];
+
+      for (final text in invalid) {
+        expect(
+          () => Hlc.parse(text),
+          throwsFormatException,
+          reason: '"$text" should be rejected',
+        );
+      }
     });
   });
 }

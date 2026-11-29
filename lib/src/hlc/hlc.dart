@@ -9,8 +9,30 @@ final class Hlc implements Comparable<Hlc> {
     RangeError.checkValueInInterval(counter, 0, maxCounter, 'counter');
 
     if (!_nodeIdPattern.hasMatch(nodeId)) {
-      throw ArgumentError.value(nodeId, 'nodeId', 'Must be non-empty and contain only a-z, A-Z, 0-9 or _');
+      throw ArgumentError.value(
+        nodeId,
+        'nodeId',
+        'Must be non-empty and contain only a-z, A-Z, 0-9 or _',
+      );
     }
+  }
+
+  /// Parses text produced by [encode].
+  ///
+  /// Throws a [FormatException] if [source] is not in the canonical format:
+  /// 12 lowercase hex digits, a dash, 4 lowercase hex digits, a dash and the node id
+  factory Hlc.parse(String source) {
+    final match = _encodedPattern.firstMatch(source);
+
+    if (match == null) {
+      throw FormatException('Invalid HLC format', source);
+    }
+
+    return Hlc(
+      physicalMs: int.parse(match.group(1)!, radix: 16),
+      counter: int.parse(match.group(2)!, radix: 16),
+      nodeId: match.group(3)!,
+    );
   }
 
   /// Largest [physicalMs] that fits in 48 bits (12 hexadecimal digits).
@@ -20,6 +42,10 @@ final class Hlc implements Comparable<Hlc> {
   static const int maxCounter = 0xFFFF;
 
   static final RegExp _nodeIdPattern = RegExp(r'^[A-Za-z0-9_]+$');
+
+  static final RegExp _encodedPattern = RegExp(
+    r'^([0-9a-f]{12})-([0-9a-f]{4})-([A-Za-z0-9_]+)$',
+  );
 
   /// Wall-clock part, in milliseconds since the Unix epoch
   final int physicalMs;
@@ -41,11 +67,29 @@ final class Hlc implements Comparable<Hlc> {
     return nodeId.compareTo(other.nodeId);
   }
 
+  /// Encodes this timestamp as sortable text.
+  ///
+  /// The format is `<12 hex digits>-<4 hex digits>-<nodeId>`. Because the
+  /// numeric parts have fixed width and lowercase hex, comparing two encoded
+  /// strings gives the same order as [compareTo]
+  String encode() {
+    final physical = physicalMs.toRadixString(16).padLeft(12, '0');
+    final count = counter.toRadixString(16).padLeft(4, '0');
+
+    return '$physical-$count-$nodeId';
+  }
+
+  @override
+  String toString() => encode();
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
 
-    return other is Hlc && physicalMs == other.physicalMs && counter == other.counter && nodeId == other.nodeId;
+    return other is Hlc &&
+        physicalMs == other.physicalMs &&
+        counter == other.counter &&
+        nodeId == other.nodeId;
   }
 
   @override
