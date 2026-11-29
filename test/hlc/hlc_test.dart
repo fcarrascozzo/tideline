@@ -96,7 +96,7 @@ void main() {
     });
 
     test('rejects invalid nodeId', () {
-      for (final id in ['', 'a-b', 'a b', 'a.b', 'ação']) {
+      for (final id in ['', 'a-b', 'a b', 'a.b', 'ação', 'a\n']) {
         expect(
           () => Hlc(physicalMs: 0, counter: 0, nodeId: id),
           throwsArgumentError,
@@ -190,6 +190,7 @@ void main() {
         '0000018c5f2a-00003-a',
         'gggggggggggg-0003-a',
         ' 0000018c5f2a-0003-a',
+        '0000018c5f2a-0003-a\n',
       ];
 
       for (final text in invalid) {

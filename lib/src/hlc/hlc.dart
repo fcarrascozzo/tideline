@@ -40,10 +40,16 @@ final class Hlc implements Comparable<Hlc> {
   /// Largest [counter] that fits in 16 bits (4 hexadecimal digits).
   static const int maxCounter = 0xFFFF;
 
-  static final RegExp _nodeIdPattern = RegExp(r'^[A-Za-z0-9_]+$');
+  static const int _physicalHexDigits = 12;
+  static const int _counterHexDigits = 4;
+  static const String _nodeIdSource = r'[A-Za-z0-9_]+';
+
+  static final RegExp _nodeIdPattern = RegExp('^$_nodeIdSource\$');
 
   static final RegExp _encodedPattern = RegExp(
-    r'^([0-9a-f]{12})-([0-9a-f]{4})-([A-Za-z0-9_]+)$',
+    '^([0-9a-f]{$_physicalHexDigits})'
+    '-([0-9a-f]{$_counterHexDigits})'
+    '-($_nodeIdSource)\$',
   );
 
   /// Wall-clock part, in milliseconds since the Unix epoch.
@@ -72,8 +78,10 @@ final class Hlc implements Comparable<Hlc> {
   /// numeric parts have fixed width and lowercase hex, comparing two encoded
   /// strings gives the same order as [compareTo].
   String encode() {
-    final physical = physicalMs.toRadixString(16).padLeft(12, '0');
-    final count = counter.toRadixString(16).padLeft(4, '0');
+    final physical = physicalMs
+        .toRadixString(16)
+        .padLeft(_physicalHexDigits, '0');
+    final count = counter.toRadixString(16).padLeft(_counterHexDigits, '0');
 
     return '$physical-$count-$nodeId';
   }
