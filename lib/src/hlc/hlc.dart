@@ -1,6 +1,6 @@
 /// A Hybrid Logical Clock timestamp.
 ///
-/// combines a wall-clock reading with a logical counter, so timestamps stay
+/// Combines a wall-clock reading with a logical counter, so timestamps stay
 /// close to real time while still preserving causal order between devices.
 final class Hlc implements Comparable<Hlc> {
   /// Creates a timestamp from its three parts.
@@ -17,10 +17,9 @@ final class Hlc implements Comparable<Hlc> {
     }
   }
 
-  /// Parses text produced by [encode].
-  ///
   /// Throws a [FormatException] if [source] is not in the canonical format:
-  /// 12 lowercase hex digits, a dash, 4 lowercase hex digits, a dash and the node id
+  /// 12 lowercase hex digits, a dash, 4 lowercase hex digits, a dash and the
+  /// node id.
   factory Hlc.parse(String source) {
     final match = _encodedPattern.firstMatch(source);
 
@@ -47,13 +46,13 @@ final class Hlc implements Comparable<Hlc> {
     r'^([0-9a-f]{12})-([0-9a-f]{4})-([A-Za-z0-9_]+)$',
   );
 
-  /// Wall-clock part, in milliseconds since the Unix epoch
+  /// Wall-clock part, in milliseconds since the Unix epoch.
   final int physicalMs;
 
-  /// Tells apart events that share the same [physicalMs]
+  /// Tells apart events that share the same [physicalMs].
   final int counter;
 
-  /// Identifies the device that produced this timestamp
+  /// Identifies the device that produced this timestamp.
   final String nodeId;
 
   @override
@@ -71,7 +70,7 @@ final class Hlc implements Comparable<Hlc> {
   ///
   /// The format is `<12 hex digits>-<4 hex digits>-<nodeId>`. Because the
   /// numeric parts have fixed width and lowercase hex, comparing two encoded
-  /// strings gives the same order as [compareTo]
+  /// strings gives the same order as [compareTo].
   String encode() {
     final physical = physicalMs.toRadixString(16).padLeft(12, '0');
     final count = counter.toRadixString(16).padLeft(4, '0');

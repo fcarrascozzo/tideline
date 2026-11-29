@@ -12,7 +12,7 @@ final class HlcClock {
   /// Creates a generator for the device identified by [nodeId].
   ///
   /// Pass [lastSeen], the last timestamp persisted by a previous run, after a
-  /// restart. The clock then never produces a timestamp tha is smaller than
+  /// restart. The clock then never produces a timestamp that is smaller than
   /// one it already produced, even if the device's wall clock is behind. Only
   /// the time parts of [lastSeen] are used, so it may come from another node.
   HlcClock({
@@ -29,16 +29,17 @@ final class HlcClock {
   /// Identifies the device that owns this clock.
   final String nodeId;
 
-  /// How far ahead of the local wall clock a receibed timestamp may be.
+  /// How far ahead of the local wall clock a received timestamp may be.
   final Duration maxDrift;
 
   final Clock _clock;
 
   Hlc _last;
 
-  /// The lates timestamp this clock produced, or its starting point.
+  /// The latest timestamp this clock produced, or its starting point.
   ///
-  /// The sync engine persists this value so the clock can resume after a restart.
+  /// The sync engine persists this value so the clock can resume after a
+  /// restart.
   Hlc get last => _last;
 
   /// Generates a new timestamp for a local event.
