@@ -33,7 +33,7 @@ Mutation _build({
   entity: entity,
   entityId: entityId,
   op: op,
-  payload: payload,
+  payload: op == MutationOp.delete ? null : (payload ?? {'title': 'x'}),
   hlc: hlc ?? _hlc(),
   status: status ?? MutationPending(0),
 );
@@ -193,6 +193,101 @@ void main() {
         base,
         isNot(_build(payload: nested(), status: MutationInFlight(0))),
       );
+    });
+  });
+
+  group('transitions', () {
+    test('markInFlight moves pending to in flight and keeps the rest', () {
+      final pending = _build(status: MutationPending(2));
+
+      final inFlight = pending.markInFlight();
+
+      expect(inFlight.status, MutationInFlight(2));
+      expect(inFlight.id, pending.id);
+      expect(inFlight.payload, pending.payload);
+      expect(inFlight.hlc, pending.hlc);
+      expect(pending.status, MutationPending(2));
+    });
+
+    test('markAcked moves in flight to acked', () {
+      final mutation = _build(status: MutationInFlight(1)).markAcked();
+
+      expect(mutation.status, const MutationAcked());
+    });
+
+    test('markRejected moves in flight to rejected with the reason', () {
+      final mutation = _build(status: MutationInFlight(1))
+          .markRejected('invalid payload');
+
+      expect(mutation.status, MutationRejected('invalid payload'));
+    });
+
+    test('markFailed moves in flight to failed and keeps attempts', () {
+      final mutation = _build(status: MutationInFlight(3))
+          .markFailed('timeout');
+
+      expect(mutation.status, MutationFailed(3, 'timeout'));
+    });
+
+    test('retry moves in flight back to pending with one more attempt', () {
+      final mutation = _build(status: MutationInFlight(1)).retry();
+
+      expect(mutation.status, MutationPending(2));
+    });
+
+    test('requeue moves failed back to pending with zero attempts', () {
+      final mutation = _build(status: MutationFailed(4, 'timeout')).requeue();
+
+      expect(mutation.status, MutationPending(0));
+    });
+
+    test('a pending mutation can only start', () {
+      final pending = _build(status: MutationPending(1));
+
+      expect(pending.markAcked, throwsStateError);
+      expect(() => pending.markRejected('x'), throwsStateError);
+      expect(() => pending.markFailed('x'), throwsStateError);
+      expect(pending.retry, throwsStateError);
+      expect(pending.requeue, throwsStateError);
+    });
+
+    test('an in flight mutation cannot start again or be requeued', () {
+      final inFlight = _build(status: MutationInFlight(1));
+
+      expect(inFlight.markInFlight, throwsStateError);
+      expect(inFlight.requeue, throwsStateError);
+    });
+
+    test('an acked mutation accepts no transition', () {
+      final acked = _build(status: const MutationAcked());
+
+      expect(acked.markInFlight, throwsStateError);
+      expect(acked.markAcked, throwsStateError);
+      expect(() => acked.markRejected('x'), throwsStateError);
+      expect(() => acked.markFailed('x'), throwsStateError);
+      expect(acked.retry, throwsStateError);
+      expect(acked.requeue, throwsStateError);
+    });
+
+    test('a rejected mutation accepts no transition', () {
+      final rejected = _build(status: MutationRejected('no'));
+
+      expect(rejected.markInFlight, throwsStateError);
+      expect(rejected.markAcked, throwsStateError);
+      expect(() => rejected.markRejected('x'), throwsStateError);
+      expect(() => rejected.markFailed('x'), throwsStateError);
+      expect(rejected.retry, throwsStateError);
+      expect(rejected.requeue, throwsStateError);
+    });
+
+    test('a failed mutation can only be requeued', () {
+      final failed = _build(status: MutationFailed(1, 'timeout'));
+
+      expect(failed.markInFlight, throwsStateError);
+      expect(failed.markAcked, throwsStateError);
+      expect(() => failed.markRejected('x'), throwsStateError);
+      expect(() => failed.markFailed('x'), throwsStateError);
+      expect(failed.retry, throwsStateError);
     });
   });
 }

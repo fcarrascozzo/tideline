@@ -135,6 +135,73 @@ final class Mutation {
   /// Where the mutation is in its lifecycle.
   final MutationStatus status;
 
+  /// Starts sending a pending mutation.
+  ///
+  /// Throws a [StateError] unless the mutation is [MutationPending]
+  Mutation markInFlight() => switch (status) {
+    MutationPending(:final attempts) => _withStatus(MutationInFlight(attempts)),
+    _ => throw _invalidTransition('markInFlight'),
+  };
+
+  /// Records that the server accepted the mutation. Terminal.
+  ///
+  /// Throws a [StateError] unless the mutation is [MutationInFlight].
+  Mutation markAcked() => switch (status) {
+    MutationInFlight() => _withStatus(const MutationAcked()),
+    _ => throw _invalidTransition('markAcked'),
+  };
+
+  /// Record that the server permanently refused the mutation. Terminal.
+  ///
+  /// Throws a [StateError] unless the mutation is [MutationInFlight], and an
+  /// [ArgumentError] if [reason] is empty
+  Mutation markRejected(String reason) => switch (status) {
+    MutationInFlight() => _withStatus(MutationRejected(reason)),
+    _ => throw _invalidTransition('markRejected'),
+  };
+
+  /// Records a technical failure while sending, keeping the attempts count.
+  ///
+  /// Throws a [StateError] unless the mutation is [MutationInFlight], and an
+  /// [ArgumentError] if [error] is empty.
+  Mutation markFailed(String error) => switch (status) {
+    MutationInFlight(:final attempts) => _withStatus(
+      MutationFailed(attempts, error),
+    ),
+    _ => throw _invalidTransition('markFailed'),
+  };
+
+  /// Puts an in-flight mutation back in the queue with one more attempt.
+  ///
+  /// Throws a [StateError] unless the mutation is [MutationInFlight].
+  Mutation retry() => switch (status) {
+    MutationInFlight(:final attempts) => _withStatus(
+      MutationPending(attempts + 1),
+    ),
+    _ => throw _invalidTransition('retry'),
+  };
+
+  /// Puts a failed mutation back in the queue with the attempts reset.
+  ///
+  /// Throws a [StateError] unless the mutataion is [MutationFailed]
+  Mutation requeue() => switch (status) {
+    MutationFailed() => _withStatus(MutationPending(0)),
+    _ => throw _invalidTransition('requeue'),
+  };
+
+  Mutation _withStatus(MutationStatus next) => Mutation(
+    id: id,
+    entity: entity,
+    entityId: entityId,
+    op: op,
+    payload: payload,
+    hlc: hlc,
+    status: next,
+  );
+
+  StateError _invalidTransition(String transition) =>
+      StateError('Cannot $transition a mutation that is ${status.runtimeType}');
+
   @override
   bool operator ==(Object other) =>
       other is Mutation &&
