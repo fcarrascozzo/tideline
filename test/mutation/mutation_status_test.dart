@@ -26,6 +26,12 @@ void main() {
     test('is different from pending with the same attempts', () {
       expect(MutationInFlight(1), isNot(MutationPending(1)));
     });
+
+    test('is equal when attempts are equal', () {
+      expect(MutationInFlight(1), MutationInFlight(1));
+      expect(MutationInFlight(1).hashCode, MutationInFlight(1).hashCode);
+      expect(MutationInFlight(1), isNot(MutationInFlight(2)));
+    });
   });
 
   group('MutationAcked', () {

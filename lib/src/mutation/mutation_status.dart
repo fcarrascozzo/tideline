@@ -41,10 +41,10 @@ final class MutationInFlight extends MutationStatus {
 
   @override
   bool operator ==(Object other) =>
-      other is MutationPending && other.attempts == attempts;
+      other is MutationInFlight && other.attempts == attempts;
 
   @override
-  int get hashCode => Object.hash(MutationPending, attempts);
+  int get hashCode => Object.hash(MutationInFlight, attempts);
 }
 
 /// Accepted by the server. Terminal state.
