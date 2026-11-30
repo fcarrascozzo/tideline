@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 import '../hlc/hlc.dart';
 import 'mutation_status.dart';
 
@@ -109,6 +111,9 @@ final class Mutation {
     '^[a-z][a-z0-9_]{0,${maxEntityLength - 1}}\$',
   );
 
+  static const DeepCollectionEquality _payloadEquality =
+      DeepCollectionEquality();
+
   /// The idempotency key: a UUID generated on the client.
   final String id;
 
@@ -129,4 +134,26 @@ final class Mutation {
 
   /// Where the mutation is in its lifecycle.
   final MutationStatus status;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Mutation &&
+      other.id == id &&
+      other.entity == entity &&
+      other.entityId == entityId &&
+      other.op == op &&
+      _payloadEquality.equals(other.payload, payload) &&
+      other.hlc == hlc &&
+      other.status == status;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    entity,
+    entityId,
+    op,
+    _payloadEquality.hash(payload),
+    hlc,
+    status,
+  );
 }

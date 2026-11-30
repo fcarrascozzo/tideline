@@ -20,6 +20,24 @@ Mutation _upsert({
   hlc: _hlc(),
 );
 
+Mutation _build({
+  String id = _id,
+  String entity = 'task',
+  String entityId = 't1',
+  MutationOp op = MutationOp.upsert,
+  Map<String, Object?>? payload,
+  Hlc? hlc,
+  MutationStatus? status,
+}) => Mutation(
+  id: id,
+  entity: entity,
+  entityId: entityId,
+  op: op,
+  payload: payload,
+  hlc: hlc ?? _hlc(),
+  status: status ?? MutationPending(0),
+);
+
 void main() {
   group('Mutation.upsert', () {
     test('starts pending with zero attempts', () {
@@ -111,6 +129,69 @@ void main() {
           status: MutationPending(0),
         ),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('equality', () {
+    Map<String, Object?> nested() => {
+      'tags': ['a', 'b'],
+      'meta': {'k': 1},
+    };
+
+    test('is equal when all fields are equal, even with nested payloads', () {
+      expect(_build(payload: nested()), _build(payload: nested()));
+    });
+
+    test('has the same hashCode when equal', () {
+      expect(
+        _build(payload: nested()).hashCode,
+        _build(payload: nested()).hashCode,
+      );
+    });
+
+    test('two deletes with the same fields are equal', () {
+      final a = _build(op: MutationOp.delete);
+      final b = _build(op: MutationOp.delete);
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('differs when any field differs', () {
+      final base = _build(payload: nested());
+
+      expect(
+        base,
+        isNot(_build(payload: nested(), id: '${_id.substring(0, 35)}c')),
+      );
+      expect(base, isNot(_build(payload: nested(), entity: 'note')));
+      expect(base, isNot(_build(payload: nested(), entityId: 't2')));
+      expect(base, isNot(_build(op: MutationOp.delete)));
+      expect(base, isNot(_build(payload: {'title': 'other'})));
+      expect(
+        base,
+        isNot(
+          _build(
+            payload: {
+              'tags': ['a'],
+              'meta': {'k': 1},
+            },
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(
+          _build(
+            payload: nested(),
+            hlc: Hlc(physicalMs: 2000, counter: 0, nodeId: 'a'),
+          ),
+        ),
+      );
+      expect(
+        base,
+        isNot(_build(payload: nested(), status: MutationInFlight(0))),
       );
     });
   });
