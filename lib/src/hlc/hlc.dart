@@ -13,7 +13,7 @@ final class Hlc implements Comparable<Hlc> {
     RangeError.checkValueInInterval(physicalMs, 0, maxPhysicalMs, 'physicalMs');
     RangeError.checkValueInInterval(counter, 0, maxCounter, 'counter');
 
-    if (!_nodeIdPattern.hasMatch(nodeId)) {
+    if (!isValidNodeId(nodeId)) {
       throw ArgumentError.value(
         nodeId,
         'nodeId',
@@ -61,6 +61,10 @@ final class Hlc implements Comparable<Hlc> {
     '-([0-9a-f]{$_counterHexDigits})'
     '-($_nodeIdSource)\$',
   );
+
+  /// Wheter [nodeId] has 1 to [maxNodeIdLength] characters, all of them from
+  /// `a-z`, `A-Z`, `0-9` or `_`.
+  static bool isValidNodeId(String nodeId) => _nodeIdPattern.hasMatch(nodeId);
 
   /// Wall-clock part, in milliseconds since the Unix epoch.
   final int physicalMs;

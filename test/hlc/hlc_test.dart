@@ -228,4 +228,20 @@ void main() {
       );
     });
   });
+
+  group('Hlc.isValidNodeId', () {
+    test('accepts letters, digits and underscore up to the limit', () {
+      expect(Hlc.isValidNodeId('device_7'), isTrue);
+      expect(Hlc.isValidNodeId('A'), isTrue);
+      expect(Hlc.isValidNodeId('a' * Hlc.maxNodeIdLength), isTrue);
+    });
+
+    test('rejects empty, too long and invalid characters', () {
+      expect(Hlc.isValidNodeId(''), isFalse);
+      expect(Hlc.isValidNodeId('a' * (Hlc.maxNodeIdLength + 1)), isFalse);
+      expect(Hlc.isValidNodeId('my-node'), isFalse);
+      expect(Hlc.isValidNodeId('nó'), isFalse);
+      expect(Hlc.isValidNodeId('a b'), isFalse);
+    });
+  });
 }
