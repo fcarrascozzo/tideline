@@ -15,7 +15,7 @@ enum MutationOp {
 /// A local change waiting in the outbox to be sent to the server.
 ///
 /// Immutable. Its [id] is generated once on the client and works as the
-/// indempotency key: the server ignores a mutation id it already processed.
+/// idempotency key: the server ignores a mutation id it already processed.
 final class Mutation {
   /// Creates a mutation, checking every field.
   ///
@@ -35,7 +35,7 @@ final class Mutation {
     required this.status,
   }) : payload = payload == null ? null : Map.unmodifiableOf(payload) {
     if (!_uuidPattern.hasMatch(id)) {
-      throw ArgumentError.value(id, 'id', 'must be a uuid');
+      throw ArgumentError.value(id, 'id', 'must be a UUID');
     }
 
     if (!_entityPattern.hasMatch(entity)) {
@@ -175,7 +175,7 @@ final class Mutation {
   /// The id of the changed record inside its [entity].
   final String entityId;
 
-  /// What this mutation does
+  /// What this mutation does.
   final MutationOp op;
 
   /// The whole record for an upsert, or null for a delete. Unmodifiable.
@@ -189,7 +189,7 @@ final class Mutation {
 
   /// Starts sending a pending mutation.
   ///
-  /// Throws a [StateError] unless the mutation is [MutationPending]
+  /// Throws a [StateError] unless the mutation is [MutationPending].
   Mutation markInFlight() => switch (status) {
     MutationPending(:final attempts) => _withStatus(MutationInFlight(attempts)),
     _ => throw _invalidTransition('markInFlight'),
@@ -203,10 +203,10 @@ final class Mutation {
     _ => throw _invalidTransition('markAcked'),
   };
 
-  /// Record that the server permanently refused the mutation. Terminal.
+  /// Records that the server permanently refused the mutation. Terminal.
   ///
   /// Throws a [StateError] unless the mutation is [MutationInFlight], and an
-  /// [ArgumentError] if [reason] is empty
+  /// [ArgumentError] if [reason] is empty.
   Mutation markRejected(String reason) => switch (status) {
     MutationInFlight() => _withStatus(MutationRejected(reason)),
     _ => throw _invalidTransition('markRejected'),
@@ -235,7 +235,7 @@ final class Mutation {
 
   /// Puts a failed mutation back in the queue with the attempts reset.
   ///
-  /// Throws a [StateError] unless the mutataion is [MutationFailed]
+  /// Throws a [StateError] unless the mutation is [MutationFailed].
   Mutation requeue() => switch (status) {
     MutationFailed() => _withStatus(MutationPending(0)),
     _ => throw _invalidTransition('requeue'),

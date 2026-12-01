@@ -4,6 +4,7 @@
 /// it, so illegal combinations (a rejected mutation with attempts, a pending
 /// one with a reason) cannot be built.
 sealed class MutationStatus {
+  /// Base constructor for the states.
   const MutationStatus();
 }
 

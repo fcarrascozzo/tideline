@@ -1,12 +1,12 @@
 import '../hlc/hlc.dart';
 
-/// What a device keeps between runs to resume syncing where ir stopped.
+/// What a device keeps between runs to resume syncing where it stopped.
 ///
 /// Immutable. Use [copyWith] to move to the next state.
 final class SyncState {
   /// Creates a state for the device [nodeId].
   ///
-  /// throws an [ArgumentError] if [NodeId] is not a valid [Hlc] node id.
+  /// Throws an [ArgumentError] if [nodeId] is not a valid [Hlc] node id.
   SyncState({required this.nodeId, this.cursor, this.lastHlc}) {
     if (!Hlc.isValidNodeId(nodeId)) {
       throw ArgumentError.value(
@@ -30,7 +30,7 @@ final class SyncState {
 
   /// The last timestamp this device issued, or null if it never issued one.
   ///
-  /// It feeds `lastSeen` int the `HlcClock` on restart, so the clock never goes
+  /// It feeds `lastSeen` in the `HlcClock` on restart, so the clock never goes
   /// back in time.
   final Hlc? lastHlc;
 

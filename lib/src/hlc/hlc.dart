@@ -62,7 +62,7 @@ final class Hlc implements Comparable<Hlc> {
     '-($_nodeIdSource)\$',
   );
 
-  /// Wheter [nodeId] has 1 to [maxNodeIdLength] characters, all of them from
+  /// Whether [nodeId] has 1 to [maxNodeIdLength] characters, all of them from
   /// `a-z`, `A-Z`, `0-9` or `_`.
   static bool isValidNodeId(String nodeId) => _nodeIdPattern.hasMatch(nodeId);
 
