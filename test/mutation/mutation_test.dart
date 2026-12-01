@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:tideline/src/hlc/hlc.dart';
 import 'package:tideline/src/mutation/mutation.dart';
@@ -37,6 +39,15 @@ Mutation _build({
   hlc: hlc ?? _hlc(),
   status: status ?? MutationPending(0),
 );
+
+Map<String, Object?> _validJson() => {
+  'id': _id,
+  'entity': 'task',
+  'entityId': 't1',
+  'op': 'upsert',
+  'payload': {'title': 'x'},
+  'hlc': _hlc().encode(),
+};
 
 void main() {
   group('Mutation.upsert', () {
@@ -288,6 +299,133 @@ void main() {
       expect(() => failed.markRejected('x'), throwsStateError);
       expect(() => failed.markFailed('x'), throwsStateError);
       expect(failed.retry, throwsStateError);
+    });
+  });
+
+  group('json', () {
+    test('toJson has the transport shape for an upsert', () {
+      expect(_upsert().toJson(), _validJson());
+    });
+
+    test('toJson leaves the payload out for a delete', () {
+      final json = Mutation.delete(
+        id: _id,
+        entity: 'task',
+        entityId: 't1',
+        hlc: _hlc(),
+      ).toJson();
+
+      expect(json, {
+        'id': _id,
+        'entity': 'task',
+        'entityId': 't1',
+        'op': 'delete',
+        'hlc': _hlc().encode(),
+      });
+    });
+
+    test('an upsert survives a round trip', () {
+      final mutation = _upsert();
+
+      expect(Mutation.fromJson(mutation.toJson()), mutation);
+    });
+
+    test('a delete survives a round trip', () {
+      final mutation = _build(op: MutationOp.delete);
+
+      expect(Mutation.fromJson(mutation.toJson()), mutation);
+    });
+
+    test('survives a round trip through JSON text', () {
+      final mutation = _upsert(
+        payload: {
+          'tags': ['a', 'b'],
+          'meta': {'k': 1},
+        },
+      );
+
+      final text = jsonEncode(mutation.toJson());
+      final decoded = jsonDecode(text) as Map<String, Object?>;
+
+      expect(Mutation.fromJson(decoded), mutation);
+    });
+
+    test('fromJson always starts pending, whatever the source status', () {
+      final acked = _build(status: const MutationAcked());
+
+      expect(Mutation.fromJson(acked.toJson()).status, MutationPending(0));
+    });
+
+    test('rejects a missing field', () {
+      for (final key in ['id', 'entity', 'entityId', 'op', 'hlc']) {
+        final json = _validJson()..remove(key);
+
+        expect(
+          () => Mutation.fromJson(json),
+          throwsFormatException,
+          reason: 'missing $key',
+        );
+      }
+    });
+
+    test('rejects a field with the wrong type', () {
+      final wrong = <String, Object?>{
+        'id': 1,
+        'entity': 1,
+        'entityId': 1,
+        'op': 1,
+        'hlc': 1,
+        'payload': 'not a map',
+      };
+
+      for (final entry in wrong.entries) {
+        final json = _validJson()..[entry.key] = entry.value;
+
+        expect(
+          () => Mutation.fromJson(json),
+          throwsFormatException,
+          reason: 'wrong type for ${entry.key}',
+        );
+      }
+    });
+
+    test('rejects an unknown op', () {
+      final json = _validJson()..['op'] = 'merge';
+
+      expect(() => Mutation.fromJson(json), throwsFormatException);
+    });
+
+    test('rejects an invalid hlc text', () {
+      final json = _validJson()..['hlc'] = 'not-an-hlc';
+
+      expect(() => Mutation.fromJson(json), throwsFormatException);
+    });
+
+    test('rejects invalid values as a FormatException', () {
+      expect(
+        () => Mutation.fromJson(_validJson()..['id'] = 'abc'),
+        throwsFormatException,
+      );
+      expect(
+        () => Mutation.fromJson(_validJson()..['entity'] = 'Bad Name'),
+        throwsFormatException,
+      );
+      expect(
+        () => Mutation.fromJson(_validJson()..['entityId'] = ''),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects an upsert without payload', () {
+      final json = _validJson()..remove('payload');
+
+      expect(() => Mutation.fromJson(json), throwsFormatException);
+    });
+
+    test('rejects a delete with a payload', () {
+      final json = _validJson()..['op'] = 'delete';
+
+      expect(() => Mutation.fromJson(json), throwsFormatException);
     });
   });
 }

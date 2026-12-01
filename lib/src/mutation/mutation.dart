@@ -96,6 +96,58 @@ final class Mutation {
     status: MutationPending(0),
   );
 
+  /// Reads a mutation from its transport form, as built by [toJson].
+  ///
+  /// The result is always [MutationPending] with zero attempts, because the
+  /// transport form carries no status. A missing field, a field of the wrong
+  /// type, an unknown `op` or any invalid value throws a [FormatException].
+  factory Mutation.fromJson(Map<String, Object?> json) {
+    final opName = _read<String>(json, 'op');
+    final op = MutationOp.values.asNameMap()[opName];
+    if (op == null) {
+      throw FormatException('Unknown op "$opName"');
+    }
+
+    final rawPayload = json['payload'];
+    if (rawPayload != null && rawPayload is! Map<String, Object?>) {
+      throw FormatException(
+        'Field "payload" must be a map, got ${rawPayload.runtimeType}',
+      );
+    }
+
+    final id = _read<String>(json, 'id');
+    final entity = _read<String>(json, 'entity');
+    final entityId = _read<String>(json, 'entityId');
+    final hlc = Hlc.parse(_read<String>(json, 'hlc'));
+
+    try {
+      return Mutation(
+        id: id,
+        entity: entity,
+        entityId: entityId,
+        op: op,
+        payload: rawPayload as Map<String, Object?>?,
+        hlc: hlc,
+        status: MutationPending(0),
+      );
+    } on ArgumentError catch (error) {
+      throw FormatException('Invalid mutation: ${error.message}');
+    }
+  }
+
+  /// The transport form sent to the server.
+  ///
+  /// It carries no status and no attempts, because those are local to the
+  /// device. A delete has no `payload` key.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'entity': entity,
+    'entityId': entityId,
+    'op': op.name,
+    'payload': ?payload,
+    'hlc': hlc.encode(),
+  };
+
   /// The longest [entity] name accepted.
   static const maxEntityLength = 64;
 
@@ -198,6 +250,16 @@ final class Mutation {
     hlc: hlc,
     status: next,
   );
+
+  static T _read<T>(Map<String, Object?> json, String key) {
+    final value = json[key];
+
+    if (value is! T) {
+      throw FormatException('Field "$key" must be a $T, got $value');
+    }
+
+    return value;
+  }
 
   StateError _invalidTransition(String transition) =>
       StateError('Cannot $transition a mutation that is ${status.runtimeType}');
