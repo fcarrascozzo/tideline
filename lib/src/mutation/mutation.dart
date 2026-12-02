@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../hlc/hlc.dart';
+import 'json_payload.dart';
 import 'mutation_status.dart';
 
 /// What a [Mutation] does to its entity.
@@ -23,8 +24,10 @@ final class Mutation {
   /// [entityId] are invalid, or if [payload] does not match [op]: an
   /// [MutationOp.upsert] needs a payload and a [MutationOp.delete] has none.
   ///
-  /// The [payload] is copied, so later changes to the original map do not
-  /// affect the mutation. The copy is shallow.
+  /// The [payload] is copied in depth and made unmodifiable, so later changes
+  /// to the original map or to anything inside it do not affect the mutation.
+  /// A value that JSON cannot carry, such as a [DateTime], makes this throw an
+  /// [ArgumentError].
   Mutation({
     required this.id,
     required this.entity,
@@ -33,7 +36,7 @@ final class Mutation {
     required Map<String, Object?>? payload,
     required this.hlc,
     required this.status,
-  }) : payload = payload == null ? null : Map.unmodifiableOf(payload) {
+  }) : payload = payload == null ? null : freezeJsonMap(payload) {
     if (!_uuidPattern.hasMatch(id)) {
       throw ArgumentError.value(id, 'id', 'must be a UUID');
     }

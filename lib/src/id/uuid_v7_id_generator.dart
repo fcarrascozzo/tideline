@@ -19,7 +19,8 @@ final class UuidV7IdGenerator implements IdGenerator {
   /// Creates a generator that reads the time from [clock].
   ///
   /// Pass [random] to make the random part repeatable in tests.
-  UuidV7IdGenerator({required this._clock, Random? random}) : _random = random ?? Random.secure();
+  UuidV7IdGenerator({required this._clock, Random? random})
+    : _random = random ?? Random.secure();
 
   static const Uuid _uuid = Uuid();
 
@@ -37,7 +38,10 @@ final class UuidV7IdGenerator implements IdGenerator {
     final nowMs = _clock.nowMs();
     RangeError.checkValueInInterval(nowMs, 0, Hlc.maxPhysicalMs, 'clock');
 
-    final randomBytes = List<int>.generate(_randomByteCount, (_) => _random.nextInt(256));
+    final randomBytes = List<int>.generate(
+      _randomByteCount,
+      (_) => _random.nextInt(256),
+    );
 
     return _uuid.v7(config: V7Options(nowMs, randomBytes));
   }

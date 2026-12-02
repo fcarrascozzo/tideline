@@ -428,4 +428,48 @@ void main() {
       expect(() => Mutation.fromJson(json), throwsFormatException);
     });
   });
+
+  group('payload', () {
+    test('rejects values that JSON cannot carry', () {
+      expect(
+        () => _upsert(payload: {'when': DateTime.utc(2026)}),
+        throwsArgumentError,
+      );
+    });
+
+    test('keeps nested values apart from the caller', () {
+      final tags = <Object?>['a'];
+      final mutation = _upsert(payload: {'tags': tags});
+
+      tags.add('b');
+
+      expect(mutation.payload, {
+        'tags': ['a'],
+      });
+    });
+
+    test('makes nested values unmodifiable', () {
+      final mutation = _upsert(
+        payload: {
+          'tags': ['a'],
+          'meta': {'k': 1},
+        },
+      );
+
+      expect(
+        () => (mutation.payload!['tags']! as List<Object?>).add('b'),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => (mutation.payload!['meta']! as Map<String, Object?>)['x'] = 1,
+        throwsUnsupportedError,
+      );
+    });
+
+    test('fromJson rejects such values as a FormatException', () {
+      final json = _validJson()..['payload'] = {'when': DateTime.utc(2026)};
+
+      expect(() => Mutation.fromJson(json), throwsFormatException);
+    });
+  });
 }
