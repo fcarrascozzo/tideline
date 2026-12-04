@@ -17,7 +17,7 @@ final class MutationPending extends MutationStatus {
     RangeError.checkNotNegative(attempts, 'attempts');
   }
 
-  /// How many times the mutation was already sent.
+  /// How many sends already ended without success.
   final int attempts;
 
   @override
@@ -37,7 +37,7 @@ final class MutationInFlight extends MutationStatus {
     RangeError.checkNotNegative(attempts, 'attempts');
   }
 
-  /// How many times the mutation was already sent.
+  /// How many sends ended without success before the current one.
   final int attempts;
 
   @override
@@ -84,7 +84,8 @@ final class MutationRejected extends MutationStatus {
 
 /// Technical failure while sending. It may go back to the queue.
 final class MutationFailed extends MutationStatus {
-  /// Creates a failed state after [attempts] sends, with the [error] text.
+  /// Creates a failed state after [attempts] unsuccessful sends, with the
+  /// [error] text.
   ///
   /// Throws a [RangeError] if [attempts] is negative and an [ArgumentError]
   /// if [error] is empty.
@@ -95,7 +96,7 @@ final class MutationFailed extends MutationStatus {
     }
   }
 
-  /// How many times the mutation was already sent.
+  /// How many sends ended without success, counting the one that failed.
   final int attempts;
 
   /// A description of the failure.

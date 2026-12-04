@@ -49,11 +49,15 @@ final class Mutation {
       );
     }
 
-    if (entityId.isEmpty || entityId.length > maxEntityIdLength) {
+    if (entityId.isEmpty ||
+        entityId.length > maxEntityIdLength ||
+        entityId.trim().isEmpty ||
+        _controlCharacters.hasMatch(entityId)) {
       throw ArgumentError.value(
         entityId,
         'entityId',
-        'must have 1 to $maxEntityIdLength characters',
+        'must have 1 to $maxEntityIdLength characters, no control characters '
+            'and not only spaces',
       );
     }
 
@@ -165,6 +169,8 @@ final class Mutation {
     '^[a-z][a-z0-9_]{0,${maxEntityLength - 1}}\$',
   );
 
+  static final RegExp _controlCharacters = RegExp(r'[\x00-\x1F\x7F]');
+
   static const DeepCollectionEquality _payloadEquality =
       DeepCollectionEquality();
 
@@ -214,13 +220,14 @@ final class Mutation {
     _ => throw _invalidTransition('markRejected'),
   };
 
-  /// Records a technical failure while sending, keeping the attempts count.
+  /// Records a technical failure while sending, counting that send as one more
+  /// attempt.
   ///
   /// Throws a [StateError] unless the mutation is [MutationInFlight], and an
   /// [ArgumentError] if [error] is empty.
   Mutation markFailed(String error) => switch (status) {
     MutationInFlight(:final attempts) => _withStatus(
-      MutationFailed(attempts, error),
+      MutationFailed(attempts + 1, error),
     ),
     _ => throw _invalidTransition('markFailed'),
   };

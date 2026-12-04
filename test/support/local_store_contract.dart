@@ -274,6 +274,18 @@ void localStoreContract(
         );
       });
 
+      test('counts the failed send as one attempt', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.markFailed(_id(1), 'timeout');
+
+        expect(
+          (await store.mutationOf(_id(1)))!.status,
+          MutationFailed(1, 'timeout'),
+        );
+      });
+
       test('a failed mutation leaves the queue until requeued', () async {
         await store.applyLocal(_upsert(1));
         await store.claimPending(limit: 10);

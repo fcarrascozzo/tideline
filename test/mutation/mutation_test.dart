@@ -117,6 +117,17 @@ void main() {
       expect(_upsert(entityId: 'a' * 128).entityId, 'a' * 128);
     });
 
+    test('rejects an entityId with control characters or only spaces', () {
+      expect(() => _upsert(entityId: '   '), throwsArgumentError);
+      expect(() => _upsert(entityId: 'a\nb'), throwsArgumentError);
+      expect(() => _upsert(entityId: 'a\u0000b'), throwsArgumentError);
+      expect(() => _upsert(entityId: 'a\tb'), throwsArgumentError);
+    });
+
+    test('accepts spaces inside an entityId', () {
+      expect(_upsert(entityId: 'my task').entityId, 'my task');
+    });
+
     test('the main constructor rejects an upsert without payload', () {
       expect(
         () => Mutation(
@@ -237,11 +248,11 @@ void main() {
       expect(mutation.status, MutationRejected('invalid payload'));
     });
 
-    test('markFailed moves in flight to failed and keeps attempts', () {
+    test('markFailed moves in flight to failed and counts the attempt', () {
       final mutation = _build(status: MutationInFlight(3))
           .markFailed('timeout');
 
-      expect(mutation.status, MutationFailed(3, 'timeout'));
+      expect(mutation.status, MutationFailed(4, 'timeout'));
     });
 
     test('retry moves in flight back to pending with one more attempt', () {
