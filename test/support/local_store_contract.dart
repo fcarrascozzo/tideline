@@ -3,6 +3,7 @@ import 'package:tideline/src/hlc/hlc.dart';
 import 'package:tideline/src/mutation/mutation.dart';
 import 'package:tideline/src/mutation/mutation_status.dart';
 import 'package:tideline/src/store/local_store.dart';
+import 'package:tideline/src/sync/sync_state.dart';
 
 String _id(int n) => '018f3b7e-1c2d-7a4b-8c9d-${n.toString().padLeft(12, '0')}';
 
@@ -191,6 +192,160 @@ void localStoreContract(
 
       test('is null for an id that was never applied', () async {
         expect(await store.mutationOf(_id(99)), isNull);
+      });
+    });
+
+    group('markAcked', () {
+      test('moves claimed mutations to acked', () async {
+        await store.applyLocal(_upsert(1, entityId: 'a'));
+        await store.applyLocal(_upsert(2, entityId: 'b'));
+        await store.claimPending(limit: 10);
+
+        await store.markAcked([_id(1), _id(2)]);
+
+        expect((await store.mutationOf(_id(1)))!.status, isA<MutationAcked>());
+        expect((await store.mutationOf(_id(2)))!.status, isA<MutationAcked>());
+      });
+
+      test('an acked mutation never comes back to the queue', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.markAcked([_id(1)]);
+
+        expect(await store.claimPending(limit: 10), isEmpty);
+      });
+
+      test('throws for an id that was never applied', () async {
+        await expectLater(store.markAcked([_id(99)]), throwsStateError);
+      });
+
+      test('throws for a mutation that is not in flight', () async {
+        await store.applyLocal(_upsert(1));
+
+        await expectLater(store.markAcked([_id(1)]), throwsStateError);
+      });
+
+      test('changes nothing when one of the ids is not valid', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await expectLater(store.markAcked([_id(1), _id(99)]), throwsStateError);
+
+        expect((await store.mutationOf(_id(1)))!.status, MutationInFlight(0));
+      });
+    });
+
+    group('markRejected', () {
+      test('records the reason of the refusal', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.markRejected(_id(1), 'title is too long');
+
+        expect(
+          (await store.mutationOf(_id(1)))!.status,
+          MutationRejected('title is too long'),
+        );
+        expect(await store.claimPending(limit: 10), isEmpty);
+      });
+
+      test('throws for an id that was never applied', () async {
+        await expectLater(store.markRejected(_id(99), 'no'), throwsStateError);
+      });
+
+      test('throws for a mutation that is not in flight', () async {
+        await store.applyLocal(_upsert(1));
+
+        await expectLater(store.markRejected(_id(1), 'no'), throwsStateError);
+      });
+    });
+
+    group('markFailed', () {
+      test('records the error of the technical failure', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.markFailed(_id(1), 'timeout');
+
+        expect(
+          (await store.mutationOf(_id(1)))!.status,
+          isA<MutationFailed>().having((s) => s.error, 'error', 'timeout'),
+        );
+      });
+
+      test('a failed mutation leaves the queue until requeued', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.markFailed(_id(1), 'timeout');
+
+        expect(await store.claimPending(limit: 10), isEmpty);
+      });
+
+      test(
+        'throws for an id that was never applied or not in flight',
+        () async {
+          await store.applyLocal(_upsert(1));
+
+          await expectLater(store.markFailed(_id(99), 'x'), throwsStateError);
+          await expectLater(store.markFailed(_id(1), 'x'), throwsStateError);
+        },
+      );
+    });
+
+    group('requeueOrphans', () {
+      test('puts an in-flight mutation back with one more attempt', () async {
+        await store.applyLocal(_upsert(1));
+        await store.claimPending(limit: 10);
+
+        await store.requeueOrphans();
+
+        expect((await store.mutationOf(_id(1)))!.status, MutationPending(1));
+        final claimed = await store.claimPending(limit: 10);
+        expect(claimed.map((m) => m.id), [_id(1)]);
+      });
+
+      test('leaves pending, acked and failed mutations untouched', () async {
+        await store.applyLocal(_upsert(1, entityId: 'a'));
+        await store.applyLocal(_upsert(2, entityId: 'b'));
+        await store.applyLocal(_upsert(3, entityId: 'c'));
+        await store.claimPending(limit: 10);
+        await store.markAcked([_id(1)]);
+        await store.markFailed(_id(2), 'timeout');
+        await store.applyLocal(_upsert(4, entityId: 'd'));
+
+        await store.requeueOrphans();
+
+        expect((await store.mutationOf(_id(1)))!.status, isA<MutationAcked>());
+        expect((await store.mutationOf(_id(2)))!.status, isA<MutationFailed>());
+        expect((await store.mutationOf(_id(3)))!.status, MutationPending(1));
+        expect((await store.mutationOf(_id(4)))!.status, MutationPending(0));
+      });
+
+      test('does nothing when no mutation is in flight', () async {
+        await store.applyLocal(_upsert(1));
+
+        await store.requeueOrphans();
+
+        expect((await store.mutationOf(_id(1)))!.status, MutationPending(0));
+      });
+    });
+
+    group('loadState and saveState', () {
+      test('a new store starts with the initial state of its node', () async {
+        expect(await store.loadState(), SyncState.initial(nodeId: 'device_1'));
+      });
+
+      test('a saved state is what loadState returns', () async {
+        final saved = SyncState.initial(nodeId: 'device_1').copyWith(
+          cursor: 'cursor-1',
+          lastHlc: Hlc(physicalMs: 2000, counter: 3, nodeId: 'device_1'),
+        );
+
+        await store.saveState(saved);
+
+        expect(await store.loadState(), saved);
       });
     });
   });

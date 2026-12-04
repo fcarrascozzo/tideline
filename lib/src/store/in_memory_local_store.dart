@@ -22,8 +22,8 @@ final class InMemoryLocalStore implements LocalStore {
   /// Every mutation applied, by mutation id.
   final Map<String, Mutation> _outbox = {};
 
-  // ignore: unused_field
-  final SyncState _state;
+  /// The saved sync state. Starts as the initial state of this device.
+  SyncState _state;
 
   @override
   Future<void> applyLocal(Mutation mutation) async {
@@ -89,24 +89,41 @@ final class InMemoryLocalStore implements LocalStore {
   }
 
   @override
-  Future<void> markAcked(List<String> ids) => throw UnimplementedError();
+  Future<void> markAcked(List<String> ids) async {
+    // Validate everything first, so one bad id leaves the whole batch alone.
+    final unique = {...ids};
+    for (final id in unique) {
+      _requireInFlight(id);
+    }
+    for (final id in unique) {
+      _outbox[id] = _outbox[id]!.markAcked();
+    }
+  }
 
   @override
-  Future<void> markRejected(String id, String reason) =>
-      throw UnimplementedError();
+  Future<void> markRejected(String id, String reason) async {
+    _outbox[id] = _requireInFlight(id).markRejected(reason);
+  }
 
   @override
-  Future<void> markFailed(String id, String error) =>
-      throw UnimplementedError();
+  Future<void> markFailed(String id, String error) async {
+    _outbox[id] = _requireInFlight(id).markFailed(error);
+  }
 
   @override
-  Future<void> requeueOrphans() => throw UnimplementedError();
+  Future<void> requeueOrphans() async {
+    for (final entry in _outbox.entries.toList()) {
+      if (entry.value.status is MutationInFlight) {
+        _outbox[entry.key] = entry.value.retry();
+      }
+    }
+  }
 
   @override
-  Future<SyncState> loadState() => throw UnimplementedError();
+  Future<SyncState> loadState() async => _state;
 
   @override
-  Future<void> saveState(SyncState state) => throw UnimplementedError();
+  Future<void> saveState(SyncState state) async => _state = state;
 
   /// Whether two mutations carry the same content, ignoring their status.
   ///
@@ -115,4 +132,16 @@ final class InMemoryLocalStore implements LocalStore {
   /// pending, so comparing whole mutations would flag a false conflict.
   bool _sameContent(Mutation a, Mutation b) =>
       _equality.equals(a.toJson(), b.toJson());
+
+  /// The mutation with this [id], which must exist and be in flight.
+  Mutation _requireInFlight(String id) {
+    final mutation = _outbox[id];
+    if (mutation == null) {
+      throw StateError('Mutation $id was never applied');
+    }
+    if (mutation.status is! MutationInFlight) {
+      throw StateError('Mutation $id is not in flight: ${mutation.status}');
+    }
+    return mutation;
+  }
 }
