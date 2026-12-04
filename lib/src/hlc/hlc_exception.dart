@@ -1,23 +1,24 @@
 import 'hlc.dart';
 
-/// Base type for failures raised while generation or absorbing timestamps.
+/// Base type for failures raised while generating or absorbing timestamps.
 ///
-/// this is an [Exceptino], not an [Error]: these are ecoverable runtime conditions, not programing mistakes. The sync engine decides what to do
+/// This is an [Exception], not an [Error]: these are recoverable runtime
+/// conditions, not programming mistakes. The sync engine decides what to do.
 sealed class HlcException implements Exception {
   /// Creates an exception with a human-readable [message].
   const HlcException(this.message);
 
-  /// Describes what went wrong
+  /// Describes what went wrong.
   final String message;
 
   @override
   String toString() => '$runtimeType: $message';
 }
 
-/// Theown when the logical counter would exeed [Hlc.maxCounter].
+/// Thrown when the logical counter would exceed [Hlc.maxCounter].
 ///
 /// It means too many timestamps were generated within a single millisecond.
-/// Waiting for the wall clock to advance and trying again is a valid recovery
+/// Waiting for the wall clock to advance and trying again is a valid recovery.
 final class HlcCounterOverflowException extends HlcException {
   /// Creates the exception for an overflow that happened at [physicalMs].
   HlcCounterOverflowException(this.physicalMs)
@@ -31,10 +32,10 @@ final class HlcCounterOverflowException extends HlcException {
 
 /// Thrown when a received timestamp is too far ahead of the local wall clock.
 ///
-/// Accepting it would drag every device's clock into the furuee, because a
+/// Accepting it would drag every device's clock into the future, because a
 /// hybrid logical clock always adopts the largest time it sees.
 final class HlcDriftException extends HlcException {
-  /// Creates the eception for a [remotePhysicalMs] that is beyond [maxDrift]
+  /// Creates the exception for a [remotePhysicalMs] that is beyond [maxDrift]
   /// from [localPhysicalMs].
   HlcDriftException({
     required this.remotePhysicalMs,

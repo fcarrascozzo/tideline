@@ -21,7 +21,7 @@ final class Mutation {
   /// Creates a mutation, checking every field.
   ///
   /// Throws an [ArgumentError] if [id] is not a UUID, if [entity] or
-  /// [entityId] are invalid, or if [payload] does not match [op]: an
+  /// [entityId] are invalid, or if [payload] does not match [op]: a
   /// [MutationOp.upsert] needs a payload and a [MutationOp.delete] has none.
   ///
   /// The [payload] is copied in depth and made unmodifiable, so later changes
@@ -38,7 +38,7 @@ final class Mutation {
     required this.status,
   }) : payload = payload == null ? null : freezeJsonMap(payload) {
     if (!_uuidPattern.hasMatch(id)) {
-      throw ArgumentError.value(id, 'id', 'must be a UUID');
+      throw ArgumentError.value(id, 'id', 'must be a lowercase UUID');
     }
 
     if (!_entityPattern.hasMatch(entity)) {
@@ -158,8 +158,7 @@ final class Mutation {
   static const maxEntityIdLength = 128;
 
   static final RegExp _uuidPattern = RegExp(
-    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
-    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
   );
 
   static final RegExp _entityPattern = RegExp(

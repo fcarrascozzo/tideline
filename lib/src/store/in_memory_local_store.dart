@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import '../mutation/json_payload.dart';
 import '../mutation/mutation.dart';
 import '../mutation/mutation_status.dart';
 import '../sync/sync_state.dart';
@@ -26,23 +27,15 @@ final class InMemoryLocalStore implements LocalStore {
   SyncState _state;
 
   @override
+  Future<void> enqueue(Mutation mutation) async {
+    if (_isReplay(mutation)) return;
+
+    _outbox[mutation.id] = mutation;
+  }
+
+  @override
   Future<void> applyLocal(Mutation mutation) async {
-    if (mutation.status is! MutationPending) {
-      throw ArgumentError.value(
-        mutation.status,
-        'mutation',
-        'Must be pending to be queued',
-      );
-    }
-
-    final existing = _outbox[mutation.id];
-    if (existing != null) {
-      if (_sameContent(existing, mutation)) return;
-
-      throw StateError(
-        'Mutation ${mutation.id} was already applied with different content',
-      );
-    }
+    if (_isReplay(mutation)) return;
 
     // Everything that can fail is above. From here on nothing throws, so the
     // record and the queue change together or not at all.
@@ -55,6 +48,20 @@ final class InMemoryLocalStore implements LocalStore {
       case MutationOp.delete:
         _records.remove(key);
     }
+  }
+
+  @override
+  Future<void> put(
+    String entity,
+    String entityId,
+    Map<String, Object?> payload,
+  ) async {
+    _records[(entity, entityId)] = freezeJsonMap(payload);
+  }
+
+  @override
+  Future<void> remove(String entity, String entityId) async {
+    _records.remove((entity, entityId));
   }
 
   @override
@@ -132,6 +139,29 @@ final class InMemoryLocalStore implements LocalStore {
   /// pending, so comparing whole mutations would flag a false conflict.
   bool _sameContent(Mutation a, Mutation b) =>
       _equality.equals(a.toJson(), b.toJson());
+
+  /// Checks that [mutation] can be queued, and tells if it was already.
+  ///
+  /// Returns true for a replay of a mutation already in the queue, with the
+  /// same content. Throws if the mutation is not pending or if its id was used
+  /// with different content. Changes nothing.
+  bool _isReplay(Mutation mutation) {
+    if (mutation.status is! MutationPending) {
+      throw ArgumentError.value(
+        mutation.status,
+        'mutation',
+        'Must be pending to be queued',
+      );
+    }
+
+    final existing = _outbox[mutation.id];
+    if (existing == null) return false;
+    if (_sameContent(existing, mutation)) return true;
+
+    throw StateError(
+      'Mutation ${mutation.id} was already applied with different content',
+    );
+  }
 
   /// The mutation with this [id], which must exist and be in flight.
   Mutation _requireInFlight(String id) {

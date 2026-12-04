@@ -1,5 +1,4 @@
 import 'package:test/test.dart';
-
 import 'package:tideline/src/mutation/json_payload.dart';
 
 class _Opaque {}

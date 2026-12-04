@@ -348,5 +348,71 @@ void localStoreContract(
         expect(await store.loadState(), saved);
       });
     });
+
+    group('enqueue', () {
+      test('queues the mutation as pending without touching records', () async {
+        await store.enqueue(_upsert(1, payload: {'title': 'Buy milk'}));
+
+        expect((await store.mutationOf(_id(1)))!.status, MutationPending(0));
+        expect(await store.recordOf('task', 't1'), isNull);
+      });
+
+      test('a replay with the same content does nothing', () async {
+        await store.enqueue(_upsert(1));
+        await store.enqueue(_upsert(1));
+
+        expect(await store.claimPending(limit: 10), hasLength(1));
+      });
+
+      test('throws when the id was used with different content', () async {
+        await store.enqueue(_upsert(1, payload: {'title': 'a'}));
+
+        await expectLater(
+          store.enqueue(_upsert(1, payload: {'title': 'b'})),
+          throwsStateError,
+        );
+      });
+
+      test('throws for a mutation that is not pending', () async {
+        await expectLater(
+          store.enqueue(_upsert(1).markInFlight()),
+          throwsArgumentError,
+        );
+      });
+    });
+
+    group('put and remove', () {
+      test('put stores the payload as the current record', () async {
+        await store.put('task', 't1', {'title': 'Buy milk'});
+
+        expect(await store.recordOf('task', 't1'), {'title': 'Buy milk'});
+      });
+
+      test('put copies the payload', () async {
+        final payload = {'title': 'Buy milk'};
+        await store.put('task', 't1', payload);
+
+        payload['title'] = 'changed';
+
+        expect(await store.recordOf('task', 't1'), {'title': 'Buy milk'});
+      });
+
+      test('put rejects a value that JSON cannot carry', () async {
+        await expectLater(
+          store.put('task', 't1', {'when': DateTime(2026)}),
+          throwsArgumentError,
+        );
+        expect(await store.recordOf('task', 't1'), isNull);
+      });
+
+      test('remove deletes the record and ignores a missing one', () async {
+        await store.put('task', 't1', {'title': 'Buy milk'});
+
+        await store.remove('task', 't1');
+        await store.remove('task', 'missing');
+
+        expect(await store.recordOf('task', 't1'), isNull);
+      });
+    });
   });
 }

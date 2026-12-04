@@ -4,7 +4,7 @@ import 'package:tideline/src/clock.dart';
 final class FakeClock implements Clock {
   FakeClock(this.currentMs);
 
-  /// The time this clock reports, in milliseconds since the Unix epoch
+  /// The time this clock reports, in milliseconds since the Unix epoch.
   int currentMs;
 
   @override

@@ -1,0 +1,51 @@
+import '../mutation/mutation.dart';
+import '../sync/sync_state.dart';
+
+/// The queue of local changes waiting to be sent, plus the sync state.
+///
+/// It knows nothing about records. An app with its own database calls
+/// [enqueue] inside the same transaction that writes its data, which is the
+/// transactional outbox pattern.
+abstract interface class Outbox {
+  /// Queues [mutation] as pending.
+  ///
+  /// Enqueuing a mutation whose id was already queued, with the same content,
+  /// does nothing. Throws a [StateError] if the id was queued with different
+  /// content, and an [ArgumentError] if [mutation] is not pending.
+  Future<void> enqueue(Mutation mutation);
+
+  /// The mutation with this [id] as the store holds it now, or null if the id
+  /// was never queued.
+  Future<Mutation?> mutationOf(String id);
+
+  /// Takes up to [limit] pending mutations, oldest first, and marks them in
+  /// flight so no other sync cycle sends them again.
+  Future<List<Mutation>> claimPending({required int limit});
+
+  /// Records that the server accepted the mutations with these [ids].
+  ///
+  /// Throws a [StateError] if an id is unknown or not in flight. Nothing
+  /// changes in that case.
+  Future<void> markAcked(List<String> ids);
+
+  /// Records that the server permanently refused the mutation with this [id].
+  ///
+  /// Throws a [StateError] if it is unknown or not in flight.
+  Future<void> markRejected(String id, String reason);
+
+  /// Records a technical failure while sending the mutation with this [id].
+  ///
+  /// Throws a [StateError] if it is unknown or not in flight.
+  Future<void> markFailed(String id, String error);
+
+  /// Puts back in the queue every in-flight mutation, adding one attempt.
+  ///
+  /// Meant for startup, to recover what a crash left in flight.
+  Future<void> requeueOrphans();
+
+  /// Reads the saved sync state, or the initial state if none was saved.
+  Future<SyncState> loadState();
+
+  /// Saves [state] as the current sync state.
+  Future<void> saveState(SyncState state);
+}

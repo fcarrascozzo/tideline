@@ -92,6 +92,10 @@ void main() {
       expect(() => _upsert(id: ''), throwsArgumentError);
     });
 
+    test('rejects an id written in uppercase', () {
+      expect(() => _upsert(id: _id.toUpperCase()), throwsArgumentError);
+    });
+
     test('rejects an invalid entity name', () {
       expect(() => _upsert(entity: ''), throwsArgumentError);
       expect(() => _upsert(entity: 'Task'), throwsArgumentError);
@@ -412,6 +416,13 @@ void main() {
       );
       expect(
         () => Mutation.fromJson(_validJson()..['entityId'] = ''),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects an id written in uppercase', () {
+      expect(
+        () => Mutation.fromJson(_validJson()..['id'] = _id.toUpperCase()),
         throwsFormatException,
       );
     });

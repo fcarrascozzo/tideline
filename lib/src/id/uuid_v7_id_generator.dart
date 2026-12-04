@@ -10,10 +10,10 @@ import 'id_generator.dart';
 /// Generates version 7 UUIDs, which start with the time and so sort by age.
 ///
 /// The time comes from a [Clock] and the random part from a [Random], so tests
-/// can control both. By default the random part id crytographically secure.
+/// can control both. By default the random part is cryptographically secure.
 ///
 /// Two ids made in the same millisecond have no guaranteed order between them.
-/// That is fine for mutations: Their order comes from the [Hlc], and the id
+/// That is fine for mutations: their order comes from the [Hlc], and the id
 /// only has to be unique.
 final class UuidV7IdGenerator implements IdGenerator {
   /// Creates a generator that reads the time from [clock].
@@ -30,7 +30,7 @@ final class UuidV7IdGenerator implements IdGenerator {
   final Clock _clock;
   final Random _random;
 
-  /// Returns a new UUID version 7
+  /// Returns a new UUID version 7.
   ///
   /// Throws a [RangeError] if the clock reading does not fit in 48 bits.
   @override
