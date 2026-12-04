@@ -31,6 +31,25 @@ void main() {
 
     expect(codec.entity, 'note');
   });
+
+  test('exposes the id generator and the local store API', () async {
+    final ids = UuidV7IdGenerator(clock: const SystemClock());
+    final LocalStore store = InMemoryLocalStore(nodeId: 'a');
+    final hlc = HlcClock(nodeId: 'a', clock: const SystemClock()).send();
+
+    await store.applyLocal(
+      Mutation.upsert(
+        id: ids.next(),
+        entity: 'task',
+        entityId: 't1',
+        payload: {'title': 'Buy milk'},
+        hlc: hlc,
+      ),
+    );
+
+    expect(await store.recordOf('task', 't1'), {'title': 'Buy milk'});
+    expect(await store.claimPending(limit: 10), hasLength(1));
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {
