@@ -64,8 +64,29 @@ final class InMemoryLocalStore implements LocalStore {
   ) async => _records[(entity, entityId)];
 
   @override
-  Future<List<Mutation>> claimPending({required int limit}) =>
-      throw UnimplementedError();
+  Future<Mutation?> mutationOf(String id) async => _outbox[id];
+
+  @override
+  Future<List<Mutation>> claimPending({required int limit}) async {
+    if (limit <= 0) {
+      throw ArgumentError.value(limit, 'limit', 'Must be positive');
+    }
+
+    final pending =
+        _outbox.values.where((m) => m.status is MutationPending).toList()
+          ..sort((a, b) {
+            final byHlc = a.hlc.compareTo(b.hlc);
+            return byHlc != 0 ? byHlc : a.id.compareTo(b.id);
+          });
+
+    final claimed = <Mutation>[];
+    for (final mutation in pending.take(limit)) {
+      final inFlight = mutation.markInFlight();
+      _outbox[mutation.id] = inFlight;
+      claimed.add(inFlight);
+    }
+    return claimed;
+  }
 
   @override
   Future<void> markAcked(List<String> ids) => throw UnimplementedError();

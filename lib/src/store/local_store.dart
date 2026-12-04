@@ -19,6 +19,10 @@ abstract interface class LocalStore {
   /// The current record of [entityId] in [entity], or null if the is none.
   Future<Map<String, Object?>?> recordOf(String entity, String entityId);
 
+  /// The mutation with this [id] as the store holds it now, or null if the id
+  /// was never applied.
+  Future<Mutation?> mutationOf(String id);
+
   /// Takes up to [limit] pending mutations, oldest first, and marks them in
   /// flight so no other sync cycle sends them again.
   Future<List<Mutation>> claimPending({required int limit});
