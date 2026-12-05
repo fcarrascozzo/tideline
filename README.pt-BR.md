@@ -36,10 +36,15 @@ Disponível hoje:
 - `Outbox`, `RecordStore` e `LocalStore`: onde um aparelho guarda a fila de mutações, o
   estado de sync e os registros atuais.
 - `InMemoryLocalStore`: uma implementação de referência que guarda tudo na memória.
+- `RemoteTransport`, `PushResult`, `RemoteChange`, `PullResult` e `TransportException`: a
+  única porta que fala com um servidor, e o que ela responde.
+- `SyncEngine`: o ciclo de sync. O `pushOnce` envia a fila, o `pullOnce` aplica as
+  mudanças remotas, o `syncOnce` faz os dois e o `recoverOrphans` limpa depois de uma
+  queda.
+- `BackoffPolicy`: quanto esperar depois de envios que falharam.
 
 Planejado, nesta ordem:
 
-1. O ciclo de sincronização (push, pull, retry), testado contra um transporte falso.
 1. Resolução de conflitos last-write-wins e tombstones.
 1. Um simulador de rede para testes: latência, quedas, duplicatas e troca de ordem.
 1. Documentação e exemplos.
@@ -157,6 +162,69 @@ Future<void> main() async {
 
 O `claimPending` devolve primeiro as mutações pendentes mais antigas e as marca como em
 voo, então dois ciclos de sync nunca enviam a mesma.
+
+### Ciclo de sync
+
+O `SyncEngine` leva os dados entre o seu `LocalStore` e um servidor, por um
+`RemoteTransport` que você implementa:
+
+- O `push` envia um lote e responde um resultado por mutação: aceita, recusada de vez, ou
+  falha que vale tentar de novo. Uma chamada que falha por inteiro lança uma
+  `TransportException`, e o motor marca o lote todo como falha.
+- O `pull` devolve uma página de `RemoteChange` e um cursor. O motor segue as páginas até
+  o servidor não ter mais nada e salva o cursor depois de cada página.
+- Uma mutação que falhou volta para a fila no próximo passe, até chegar a `maxAttempts`
+  envios que falharam. O relatório diz quanto esperar, vindo do `BackoffPolicy`. O motor
+  nunca agenda nada: o app decide quando chamá-lo.
+
+Por enquanto uma mudança remota substitui o registro local mesmo que ainda haja uma edição
+local na fila. A resolução de conflitos vem a seguir.
+
+```dart
+import 'package:tideline/tideline.dart';
+
+/// Um transporte que aceita tudo e não tem nada para buscar.
+final class DemoTransport implements RemoteTransport {
+  @override
+  Future<List<PushResult>> push(List<Mutation> batch) async => [
+    for (final mutation in batch) PushAccepted(mutation.id),
+  ];
+
+  @override
+  Future<PullResult> pull({String? cursor, required int limit}) async =>
+      PullResult(changes: const [], nextCursor: cursor ?? 'start');
+}
+
+Future<void> main() async {
+  final clock = HlcClock(nodeId: 'device_7', clock: const SystemClock());
+  final ids = UuidV7IdGenerator(clock: const SystemClock());
+  final store = InMemoryLocalStore(nodeId: 'device_7');
+  final engine = SyncEngine(
+    outbox: store,
+    records: store,
+    clock: clock,
+    transport: DemoTransport(),
+  );
+
+  await engine.recoverOrphans(); // uma vez, quando o app abre
+
+  await store.applyLocal(
+    Mutation.upsert(
+      id: ids.next(),
+      entity: 'task',
+      entityId: 't1',
+      payload: {'title': 'Buy milk'},
+      hlc: clock.send(),
+    ),
+  );
+
+  final report = await engine.syncOnce();
+
+  print(report.push.accepted); // 1
+  print(report.pull.pages); // 1
+  print(report.retryAfter); // 0:00:00.000000
+}
+```
 
 ## Requisitos
 

@@ -1,3 +1,9 @@
-## 1.0.0
+## 0.0.1
 
-- Initial version.
+- Hybrid logical clock: `Hlc`, `HlcClock` and `Clock`.
+- Outbox entries: `Mutation` with a sealed `MutationStatus` lifecycle.
+- `SyncState`, `EntityCodec` and `IdGenerator` with UUID v7 ids.
+- Storage ports `Outbox`, `RecordStore` and `LocalStore`, with an in-memory
+  reference implementation.
+- Sync cycle: `RemoteTransport`, `SyncEngine` (`pushOnce`, `pullOnce`, `syncOnce`
+  and `recoverOrphans`) and `BackoffPolicy`.

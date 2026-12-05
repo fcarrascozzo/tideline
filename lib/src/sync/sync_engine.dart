@@ -10,6 +10,7 @@ import 'pull_report.dart';
 import 'push_report.dart';
 import 'push_result.dart';
 import 'remote_transport.dart';
+import 'sync_report.dart';
 import 'transport_exception.dart';
 
 /// Runs the sync cycle between an [Outbox] and a [RemoteTransport].
@@ -58,6 +59,26 @@ final class SyncEngine {
 
   /// The most changes asked for in one pull page.
   final int pageSize;
+
+  /// Recovers the mutations a crash left in flight.
+  ///
+  /// Call it once when the app starts, before the first pass, and never while
+  /// a pass is running. Each one counts as a failed send, so it respects
+  /// [maxAttempts].
+  Future<void> recoverOrphans() =>
+      _outbox.requeueOrphans(maxAttempts: maxAttempts);
+
+  /// Runs one full pass: [pushOnce] and then [pullOnce].
+  ///
+  /// If the push throws, the pull does not run. If the pull throws, the push
+  /// is already recorded. The engine does not stop two passes from running at
+  /// the same time, but that is safe: a mutation is never claimed twice, and
+  /// applying a page twice ends in the same records.
+  Future<SyncReport> syncOnce() async {
+    final push = await pushOnce();
+    final pull = await pullOnce();
+    return SyncReport(push: push, pull: pull);
+  }
 
   /// Sends one batch of pending mutations and records every result.
   ///

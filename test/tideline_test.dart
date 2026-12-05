@@ -87,6 +87,10 @@ void main() {
     expect(engine.batchSize, 50);
     expect(const PushReport().failed, 0);
     expect(const PullReport().pages, 0);
+    expect(
+      const SyncReport(push: PushReport(), pull: PullReport()).retryAfter,
+      Duration.zero,
+    );
   });
 
   test('exports the pull types', () {

@@ -32,10 +32,14 @@ Available today:
 - `Outbox`, `RecordStore` and `LocalStore`: where a device keeps its queue of mutations,
   its sync state and its current records.
 - `InMemoryLocalStore`: a reference implementation that keeps everything in memory.
+- `RemoteTransport`, `PushResult`, `RemoteChange`, `PullResult` and
+  `TransportException`: the only port that talks to a server, and what it answers.
+- `SyncEngine`: the sync cycle. `pushOnce` sends the queue, `pullOnce` applies remote
+  changes, `syncOnce` does both and `recoverOrphans` cleans up after a crash.
+- `BackoffPolicy`: how long to wait after failed sends.
 
 Planned, in this order:
 
-1. The sync cycle (push, pull, retry), tested against a fake transport.
 1. Last-write-wins conflict resolution and tombstones.
 1. A network simulator for tests: latency, drops, duplicates and reordering.
 1. Documentation and examples.
@@ -152,6 +156,69 @@ Future<void> main() async {
 
 `claimPending` returns the oldest pending mutations first and marks them as in flight, so
 two sync cycles never send the same one.
+
+### Sync cycle
+
+The `SyncEngine` moves data between your `LocalStore` and a server, through a
+`RemoteTransport` you implement:
+
+- `push` sends a batch and answers one result per mutation: accepted, rejected for
+  good, or failed and worth retrying. A call that fails as a whole throws a
+  `TransportException`, and the engine fails the whole batch.
+- `pull` returns a page of `RemoteChange` values and a cursor. The engine follows the
+  pages until the server has no more, and saves the cursor after each page.
+- A failed mutation goes back in the queue on the next pass, until it reaches
+  `maxAttempts` failed sends. The report says how long to wait, from the
+  `BackoffPolicy`. The engine never schedules anything: the app decides when to call it.
+
+For now a remote change replaces the local record even if a local edit is still in the
+queue. Conflict resolution comes next.
+
+```dart
+import 'package:tideline/tideline.dart';
+
+/// A transport that accepts everything and has nothing to pull.
+final class DemoTransport implements RemoteTransport {
+  @override
+  Future<List<PushResult>> push(List<Mutation> batch) async => [
+    for (final mutation in batch) PushAccepted(mutation.id),
+  ];
+
+  @override
+  Future<PullResult> pull({String? cursor, required int limit}) async =>
+      PullResult(changes: const [], nextCursor: cursor ?? 'start');
+}
+
+Future<void> main() async {
+  final clock = HlcClock(nodeId: 'device_7', clock: const SystemClock());
+  final ids = UuidV7IdGenerator(clock: const SystemClock());
+  final store = InMemoryLocalStore(nodeId: 'device_7');
+  final engine = SyncEngine(
+    outbox: store,
+    records: store,
+    clock: clock,
+    transport: DemoTransport(),
+  );
+
+  await engine.recoverOrphans(); // once, when the app starts
+
+  await store.applyLocal(
+    Mutation.upsert(
+      id: ids.next(),
+      entity: 'task',
+      entityId: 't1',
+      payload: {'title': 'Buy milk'},
+      hlc: clock.send(),
+    ),
+  );
+
+  final report = await engine.syncOnce();
+
+  print(report.push.accepted); // 1
+  print(report.pull.pages); // 1
+  print(report.retryAfter); // 0:00:00.000000
+}
+```
 
 ## Requirements
 

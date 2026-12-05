@@ -22,5 +22,6 @@ export 'src/sync/push_result.dart';
 export 'src/sync/remote_change.dart';
 export 'src/sync/remote_transport.dart';
 export 'src/sync/sync_engine.dart';
+export 'src/sync/sync_report.dart';
 export 'src/sync/sync_state.dart' show SyncState;
 export 'src/sync/transport_exception.dart';
