@@ -50,6 +50,17 @@ void main() {
     expect(await store.recordOf('task', 't1'), {'title': 'Buy milk'});
     expect(await store.claimPending(limit: 10), hasLength(1));
   });
+
+  test('exposes the Outbox and RecordStore ports', () async {
+    final store = InMemoryLocalStore(nodeId: 'a');
+    final Outbox outbox = store;
+    final RecordStore records = store;
+
+    await records.put('task', 't1', {'title': 'Buy milk'});
+
+    expect(await records.recordOf('task', 't1'), {'title': 'Buy milk'});
+    expect(await outbox.loadState(), SyncState.initial(nodeId: 'a'));
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {

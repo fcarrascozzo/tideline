@@ -12,4 +12,6 @@ export 'src/mutation/mutation.dart' show Mutation, MutationOp;
 export 'src/mutation/mutation_status.dart';
 export 'src/store/in_memory_local_store.dart' show InMemoryLocalStore;
 export 'src/store/local_store.dart' show LocalStore;
+export 'src/store/outbox.dart' show Outbox;
+export 'src/store/record_store.dart' show RecordStore;
 export 'src/sync/sync_state.dart' show SyncState;
