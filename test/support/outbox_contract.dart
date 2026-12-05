@@ -341,6 +341,91 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
       });
     });
 
+    group('requeueFailed', () {
+      test('puts a failed mutation back with the attempts kept', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 10);
+        await outbox.markFailed(mutationId(1), 'timeout');
+
+        await outbox.requeueFailed(maxAttempts: 3);
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationPending(1),
+        );
+        final claimed = await outbox.claimPending(limit: 10);
+        expect(claimed.single.status, MutationInFlight(1));
+      });
+
+      test('leaves a mutation that reached the limit failed', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 10);
+        await outbox.markFailed(mutationId(1), 'timeout');
+        await outbox.requeueFailed(maxAttempts: 2);
+        await outbox.claimPending(limit: 10);
+        await outbox.markFailed(mutationId(1), 'timeout');
+
+        await outbox.requeueFailed(maxAttempts: 2);
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationFailed(2, 'timeout'),
+        );
+        expect(await outbox.claimPending(limit: 10), isEmpty);
+      });
+
+      test('leaves every other status untouched', () async {
+        await outbox.enqueue(upsertMutation(1, entityId: 'a'));
+        await outbox.enqueue(upsertMutation(2, entityId: 'b'));
+        await outbox.enqueue(upsertMutation(3, entityId: 'c'));
+        await outbox.claimPending(limit: 10);
+        await outbox.markAcked([mutationId(1)]);
+        await outbox.markRejected(mutationId(2), 'no');
+        await outbox.enqueue(upsertMutation(4, entityId: 'd'));
+
+        await outbox.requeueFailed(maxAttempts: 3);
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          isA<MutationAcked>(),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(2)))!.status,
+          MutationRejected('no'),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(3)))!.status,
+          MutationInFlight(0),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(4)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('does nothing when no mutation failed', () async {
+        await outbox.enqueue(upsertMutation(1));
+
+        await outbox.requeueFailed(maxAttempts: 3);
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('rejects a limit that is not positive', () async {
+        await expectLater(
+          outbox.requeueFailed(maxAttempts: 0),
+          throwsArgumentError,
+        );
+        await expectLater(
+          outbox.requeueFailed(maxAttempts: -1),
+          throwsArgumentError,
+        );
+      });
+    });
+
     group('loadState and saveState', () {
       test('a new outbox starts with the initial state of its node', () async {
         expect(await outbox.loadState(), SyncState.initial(nodeId: 'device_1'));

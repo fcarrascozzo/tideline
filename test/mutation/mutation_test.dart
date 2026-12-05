@@ -267,6 +267,24 @@ void main() {
       expect(mutation.status, MutationPending(0));
     });
 
+    test('requeue can keep the attempts of the failed mutation', () {
+      final mutation = _build(status: MutationFailed(4, 'timeout'))
+          .requeue(keepAttempts: true);
+
+      expect(mutation.status, MutationPending(4));
+    });
+
+    test('requeue keeping the attempts still needs a failed mutation', () {
+      expect(
+        () => _build(status: MutationPending(1)).requeue(keepAttempts: true),
+        throwsStateError,
+      );
+      expect(
+        () => _build(status: MutationInFlight(1)).requeue(keepAttempts: true),
+        throwsStateError,
+      );
+    });
+
     test('a pending mutation can only start', () {
       final pending = _build(status: MutationPending(1));
 

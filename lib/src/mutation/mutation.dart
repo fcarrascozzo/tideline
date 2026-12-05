@@ -242,11 +242,16 @@ final class Mutation {
     _ => throw _invalidTransition('retry'),
   };
 
-  /// Puts a failed mutation back in the queue with the attempts reset.
+  /// Puts a failed mutation back in the queue.
+  ///
+  /// The attempts are reset to zero, unless [keepAttempts] is true. Keeping
+  /// them preserves the count of failed sends, so a retry limit still works.
   ///
   /// Throws a [StateError] unless the mutation is [MutationFailed].
-  Mutation requeue() => switch (status) {
-    MutationFailed() => _withStatus(MutationPending(0)),
+  Mutation requeue({bool keepAttempts = false}) => switch (status) {
+    MutationFailed(:final attempts) => _withStatus(
+      MutationPending(keepAttempts ? attempts : 0),
+    ),
     _ => throw _invalidTransition('requeue'),
   };
 

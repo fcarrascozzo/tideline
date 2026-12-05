@@ -127,6 +127,20 @@ final class InMemoryLocalStore implements LocalStore {
   }
 
   @override
+  Future<void> requeueFailed({required int maxAttempts}) async {
+    if (maxAttempts <= 0) {
+      throw ArgumentError.value(maxAttempts, 'maxAttempts', 'Must be positive');
+    }
+
+    for (final entry in _outbox.entries.toList()) {
+      final status = entry.value.status;
+      if (status is MutationFailed && status.attempts < maxAttempts) {
+        _outbox[entry.key] = entry.value.requeue(keepAttempts: true);
+      }
+    }
+  }
+
+  @override
   Future<SyncState> loadState() async => _state;
 
   @override

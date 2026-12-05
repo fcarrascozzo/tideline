@@ -43,6 +43,14 @@ abstract interface class Outbox {
   /// Meant for startup, to recover what a crash left in flight.
   Future<void> requeueOrphans();
 
+  /// Puts failed mutations back in the queue, keeping their attempts.
+  ///
+  /// Only mutations that failed fewer than [maxAttempts] times come back. The
+  /// others stay failed until the app requeues them by hand.
+  ///
+  /// Throws an [ArgumentError] if [maxAttempts] is not positive.
+  Future<void> requeueFailed({required int maxAttempts});
+
   /// Reads the saved sync state, or the initial state if none was saved.
   Future<SyncState> loadState();
 
