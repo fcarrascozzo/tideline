@@ -84,6 +84,21 @@ void main() {
     expect(engine.batchSize, 50);
     expect(const PushReport().failed, 0);
   });
+
+  test('exports the pull types', () {
+    final change = RemoteChange(
+      entity: 'task',
+      entityId: 't1',
+      op: MutationOp.delete,
+      payload: null,
+      hlc: Hlc(physicalMs: 2000, counter: 1, nodeId: 'server_1'),
+    );
+
+    expect(
+      PullResult(changes: [change], nextCursor: 'c1').changes.single,
+      change,
+    );
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {
@@ -103,4 +118,8 @@ final class _NoteCodec implements EntityCodec<String> {
 class _NoTransport implements RemoteTransport {
   @override
   Future<List<PushResult>> push(List<Mutation> batch) async => [];
+
+  @override
+  Future<PullResult> pull({String? cursor, required int limit}) async =>
+      PullResult(changes: const [], nextCursor: 'start');
 }
