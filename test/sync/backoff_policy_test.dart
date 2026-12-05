@@ -51,6 +51,13 @@ void main() {
     expect(() => BackoffPolicy(base: Duration.zero), throwsArgumentError);
   });
 
+  test('rejects a base shorter than one millisecond', () {
+    expect(
+      () => BackoffPolicy(base: const Duration(microseconds: 500)),
+      throwsArgumentError,
+    );
+  });
+
   test('rejects a cap shorter than the base', () {
     expect(
       () => BackoffPolicy(

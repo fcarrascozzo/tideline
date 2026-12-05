@@ -290,7 +290,7 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
         await outbox.enqueue(upsertMutation(1));
         await outbox.claimPending(limit: 10);
 
-        await outbox.requeueOrphans();
+        await outbox.requeueOrphans(maxAttempts: 5);
 
         expect(
           (await outbox.mutationOf(mutationId(1)))!.status,
@@ -309,7 +309,7 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
         await outbox.markFailed(mutationId(2), 'timeout');
         await outbox.enqueue(upsertMutation(4, entityId: 'd'));
 
-        await outbox.requeueOrphans();
+        await outbox.requeueOrphans(maxAttempts: 5);
 
         expect(
           (await outbox.mutationOf(mutationId(1)))!.status,
@@ -332,11 +332,35 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
       test('does nothing when no mutation is in flight', () async {
         await outbox.enqueue(upsertMutation(1));
 
-        await outbox.requeueOrphans();
+        await outbox.requeueOrphans(maxAttempts: 5);
 
         expect(
           (await outbox.mutationOf(mutationId(1)))!.status,
           MutationPending(0),
+        );
+      });
+
+      test('fails an orphan that reached the attempt limit', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 10);
+
+        await outbox.requeueOrphans(maxAttempts: 1);
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationFailed(1, 'Interrupted before the server answered'),
+        );
+        expect(await outbox.claimPending(limit: 10), isEmpty);
+      });
+
+      test('rejects a limit that is not positive', () async {
+        await expectLater(
+          outbox.requeueOrphans(maxAttempts: 0),
+          throwsArgumentError,
+        );
+        await expectLater(
+          outbox.requeueOrphans(maxAttempts: -1),
+          throwsArgumentError,
         );
       });
     });
@@ -440,6 +464,15 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
         await outbox.saveState(saved);
 
         expect(await outbox.loadState(), saved);
+      });
+
+      test('rejects a state that belongs to another node', () async {
+        await expectLater(
+          outbox.saveState(SyncState.initial(nodeId: 'device_2')),
+          throwsArgumentError,
+        );
+
+        expect(await outbox.loadState(), SyncState.initial(nodeId: 'device_1'));
       });
     });
   });

@@ -38,10 +38,14 @@ abstract interface class Outbox {
   /// Throws a [StateError] if it is unknown or not in flight.
   Future<void> markFailed(String id, String error);
 
-  /// Puts back in the queue every in-flight mutation, adding one attempt.
+  /// Recovers every in-flight mutation, counting each one as a failed send.
   ///
-  /// Meant for startup, to recover what a crash left in flight.
-  Future<void> requeueOrphans();
+  /// A mutation that reaches [maxAttempts] failed sends becomes failed. The
+  /// others go back in the queue. Meant for startup, to recover what a crash
+  /// left in flight.
+  ///
+  /// Throws an [ArgumentError] if [maxAttempts] is not positive.
+  Future<void> requeueOrphans({required int maxAttempts});
 
   /// Puts failed mutations back in the queue, keeping their attempts.
   ///
@@ -55,5 +59,7 @@ abstract interface class Outbox {
   Future<SyncState> loadState();
 
   /// Saves [state] as the current sync state.
+  ///
+  /// Throws an [ArgumentError] if [state] belongs to another node.
   Future<void> saveState(SyncState state);
 }

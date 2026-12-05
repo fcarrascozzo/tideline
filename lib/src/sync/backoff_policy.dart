@@ -7,14 +7,14 @@ import 'dart:math';
 class BackoffPolicy {
   /// Creates a policy.
   ///
-  /// Throws an [ArgumentError] if [base] is not positive or if [max] is
-  /// shorter than [base].
+  /// Throws an [ArgumentError] if [base] is shorter than 1 millisecond or if
+  /// [max] is shorter than [base].
   BackoffPolicy({
     this.base = const Duration(seconds: 2),
     this.max = const Duration(minutes: 5),
   }) {
-    if (base <= Duration.zero) {
-      throw ArgumentError.value(base, 'base', 'must be positive');
+    if (base < const Duration(milliseconds: 1)) {
+      throw ArgumentError.value(base, 'base', 'must be at least 1 millisecond');
     }
 
     if (max < base) {

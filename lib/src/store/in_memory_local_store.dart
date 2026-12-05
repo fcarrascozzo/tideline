@@ -17,6 +17,9 @@ final class InMemoryLocalStore implements LocalStore {
 
   static const DeepCollectionEquality _equality = DeepCollectionEquality();
 
+  /// The error recorded when a crash interrupts a send that hit the limit.
+  static const String _interrupted = 'Interrupted before the server answered';
+
   /// The current records, by entity name and record id.
   final Map<(String, String), Map<String, Object?>> _records = {};
 
@@ -75,9 +78,7 @@ final class InMemoryLocalStore implements LocalStore {
 
   @override
   Future<List<Mutation>> claimPending({required int limit}) async {
-    if (limit <= 0) {
-      throw ArgumentError.value(limit, 'limit', 'Must be positive');
-    }
+    _requirePositive(limit, 'limit');
 
     final pending =
         _outbox.values.where((m) => m.status is MutationPending).toList()
@@ -118,19 +119,22 @@ final class InMemoryLocalStore implements LocalStore {
   }
 
   @override
-  Future<void> requeueOrphans() async {
+  Future<void> requeueOrphans({required int maxAttempts}) async {
+    _requirePositive(maxAttempts, 'maxAttempts');
+
     for (final entry in _outbox.entries.toList()) {
-      if (entry.value.status is MutationInFlight) {
-        _outbox[entry.key] = entry.value.retry();
-      }
+      final status = entry.value.status;
+      if (status is! MutationInFlight) continue;
+
+      _outbox[entry.key] = status.attempts + 1 >= maxAttempts
+          ? entry.value.markFailed(_interrupted)
+          : entry.value.retry();
     }
   }
 
   @override
   Future<void> requeueFailed({required int maxAttempts}) async {
-    if (maxAttempts <= 0) {
-      throw ArgumentError.value(maxAttempts, 'maxAttempts', 'Must be positive');
-    }
+    _requirePositive(maxAttempts, 'maxAttempts');
 
     for (final entry in _outbox.entries.toList()) {
       final status = entry.value.status;
@@ -144,7 +148,23 @@ final class InMemoryLocalStore implements LocalStore {
   Future<SyncState> loadState() async => _state;
 
   @override
-  Future<void> saveState(SyncState state) async => _state = state;
+  Future<void> saveState(SyncState state) async {
+    if (state.nodeId != _state.nodeId) {
+      throw ArgumentError.value(
+        state.nodeId,
+        'state',
+        'Must belong to the node ${_state.nodeId}',
+      );
+    }
+
+    _state = state;
+  }
+
+  static void _requirePositive(int value, String name) {
+    if (value <= 0) {
+      throw ArgumentError.value(value, name, 'Must be positive');
+    }
+  }
 
   /// Whether two mutations carry the same content, ignoring their status.
   ///
