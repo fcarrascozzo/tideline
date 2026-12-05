@@ -1,6 +1,6 @@
 # Tideline
 
-<img src="doc/images/tideline-banner.svg" alt="Tideline, an offline-first sync engine for pure Dart" width="640">
+<img src="doc/images/tideline-banner.svg" alt="Tideline, an offline-first sync engine for pure Dart" width="100%">
 
 Offline-first sync engine for pure Dart.
 
