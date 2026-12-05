@@ -1,5 +1,7 @@
 # Tideline
 
+<img src="doc/images/tideline-banner.svg" alt="Tideline, an offline-first sync engine for pure Dart" width="640">
+
 Offline-first sync engine for pure Dart.
 
 [Leia em português](README.pt-BR.md)
@@ -25,10 +27,14 @@ Available today:
   of five states.
 - `SyncState`: the cursor, last timestamp and node id a device keeps between runs.
 - `EntityCodec<T>`: the contract that converts your own types to and from plain maps.
+- `IdGenerator` and `UuidV7IdGenerator`: creates the mutation ids as UUID v7, with an
+  injectable clock and random source.
+- `Outbox`, `RecordStore` and `LocalStore`: where a device keeps its queue of mutations,
+  its sync state and its current records.
+- `InMemoryLocalStore`: a reference implementation that keeps everything in memory.
 
 Planned, in this order:
 
-1. Local store and outbox, with an in-memory reference implementation.
 1. The sync cycle (push, pull, retry), tested against a fake transport.
 1. Last-write-wins conflict resolution and tombstones.
 1. A network simulator for tests: latency, drops, duplicates and reordering.
@@ -61,7 +67,23 @@ Pending -> InFlight -> Acked
                     -> Pending     (retry, with one more attempt)
 ```
 
-`Acked` and `Rejected` are final. Any other move throws a `StateError`.
+`Acked` and `Rejected` are final. Any other move throws a `StateError`. `attempts` counts
+the sends that ended without success, so a first failure leaves `Failed(1)`.
+
+### Outbox and local store
+
+The outbox is the queue of mutations waiting to be sent. It lives behind two small
+interfaces:
+
+- `Outbox` holds the queue and the sync state. It never touches your records.
+- `RecordStore` holds the current record of each entity, as plain maps.
+- `LocalStore` joins both and adds `applyLocal`, which saves the record and queues its
+  mutation as one atomic step.
+
+An app with its own typed database implements only `Outbox` and calls `enqueue` inside
+the same transaction that writes its data. An app without one can use `InMemoryLocalStore`.
+Queuing the same mutation twice does nothing, and a mutation id reused with different
+content throws a `StateError`.
 
 ## Usage
 
@@ -97,13 +119,48 @@ void main() {
 The status is a sealed class, so the `switch` needs no default and the compiler warns you
 if a case is missing.
 
+To keep the data and the queue together, use a `LocalStore`:
+
+```dart
+import 'package:tideline/tideline.dart';
+
+Future<void> main() async {
+  final hlcClock = HlcClock(nodeId: 'device_7', clock: const SystemClock());
+  final ids = UuidV7IdGenerator(clock: const SystemClock());
+  final store = InMemoryLocalStore(nodeId: 'device_7');
+
+  await store.applyLocal(
+    Mutation.upsert(
+      id: ids.next(),
+      entity: 'task',
+      entityId: 't1',
+      payload: {'title': 'Buy milk'},
+      hlc: hlcClock.send(),
+    ),
+  );
+
+  print(await store.recordOf('task', 't1')); // {title: Buy milk}
+
+  final batch = await store.claimPending(limit: 50);
+  print(batch.length); // 1
+
+  await store.markAcked([for (final m in batch) m.id]);
+  final stored = await store.mutationOf(batch.first.id);
+  print(stored!.status is MutationAcked); // true
+}
+```
+
+`claimPending` returns the oldest pending mutations first and marks them as in flight, so
+two sync cycles never send the same one.
+
 ## Requirements
 
 Dart 3.14 or newer.
 
 ## Design notes
 
-- Pure Dart, with only `collection` as a runtime dependency so far.
+- Pure Dart, with `collection` and `uuid` as the only runtime dependencies so far.
+- Mutation ids are lowercase UUIDs, so one UUID is always one idempotency key.
 - Values are immutable. Every state change returns a new object.
 - Errors follow their cause: an `ArgumentError` or `RangeError` for a programming mistake,
   a `FormatException` for untrusted text, a `StateError` for a move the state machine does
