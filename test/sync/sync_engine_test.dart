@@ -1,18 +1,26 @@
 import 'package:test/test.dart';
 import 'package:tideline/tideline.dart';
 
+import '../support/fake_clock.dart';
 import '../support/fake_transport.dart';
 import '../support/mutation_fixtures.dart';
 
 void main() {
   late InMemoryLocalStore store;
   late FakeTransport transport;
+  late HlcClock clock;
   late SyncEngine engine;
 
   setUp(() {
     store = InMemoryLocalStore(nodeId: 'device_1');
     transport = FakeTransport();
-    engine = SyncEngine(outbox: store, transport: transport);
+    clock = HlcClock(nodeId: 'device_1', clock: FakeClock(1000));
+    engine = SyncEngine(
+      outbox: store,
+      records: store,
+      clock: clock,
+      transport: transport,
+    );
   });
 
   Future<MutationStatus> statusOf(int n) async =>
@@ -51,7 +59,13 @@ void main() {
     });
 
     test('sends at most one batch and leaves the rest pending', () async {
-      engine = SyncEngine(outbox: store, transport: transport, batchSize: 2);
+      engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        batchSize: 2,
+      );
       await enqueue(1);
       await enqueue(2);
       await enqueue(3);
@@ -88,6 +102,8 @@ void main() {
     test('waits as long as the backoff policy says', () async {
       engine = SyncEngine(
         outbox: store,
+        records: store,
+        clock: clock,
         transport: transport,
         backoff: BackoffPolicy(base: const Duration(milliseconds: 100)),
       );
@@ -196,7 +212,13 @@ void main() {
     });
 
     test('stops sending a mutation that reached the attempt limit', () async {
-      engine = SyncEngine(outbox: store, transport: transport, maxAttempts: 2);
+      engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        maxAttempts: 2,
+      );
       await enqueue(1);
       answerWith((m) => PushFailed(m.id, 'busy'));
 
@@ -227,11 +249,23 @@ void main() {
 
   test('rejects a batch size or attempt limit that is not positive', () {
     expect(
-      () => SyncEngine(outbox: store, transport: transport, batchSize: 0),
+      () => SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        batchSize: 0,
+      ),
       throwsArgumentError,
     );
     expect(
-      () => SyncEngine(outbox: store, transport: transport, maxAttempts: 0),
+      () => SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        maxAttempts: 0,
+      ),
       throwsArgumentError,
     );
   });

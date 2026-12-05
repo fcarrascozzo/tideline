@@ -76,13 +76,17 @@ void main() {
   });
 
   test('exports the sync engine', () {
+    final store = InMemoryLocalStore(nodeId: 'device_1');
     final engine = SyncEngine(
-      outbox: InMemoryLocalStore(nodeId: 'device_1'),
+      outbox: store,
+      records: store,
+      clock: HlcClock(nodeId: 'device_1', clock: const SystemClock()),
       transport: _NoTransport(),
     );
 
     expect(engine.batchSize, 50);
     expect(const PushReport().failed, 0);
+    expect(const PullReport().pages, 0);
   });
 
   test('exports the pull types', () {

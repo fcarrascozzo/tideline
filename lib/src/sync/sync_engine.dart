@@ -1,9 +1,12 @@
 import 'dart:math' show max;
 
+import '../hlc/hlc_clock.dart';
 import '../mutation/mutation.dart';
 import '../mutation/mutation_status.dart';
 import '../store/outbox.dart';
+import '../store/record_store.dart';
 import 'backoff_policy.dart';
+import 'pull_report.dart';
 import 'push_report.dart';
 import 'push_result.dart';
 import 'remote_transport.dart';
@@ -16,13 +19,17 @@ import 'transport_exception.dart';
 final class SyncEngine {
   /// Creates an engine.
   ///
-  /// Throws an [ArgumentError] if [batchSize] or [maxAttempts] is not positive.
+  /// Throws an [ArgumentError] if [batchSize], [maxAttempts] or [pageSize] is
+  /// not positive.
   SyncEngine({
     required this._outbox,
+    required this._records,
+    required this._clock,
     required this._transport,
     BackoffPolicy? backoff,
     this.batchSize = 50,
     this.maxAttempts = 5,
+    this.pageSize = 100,
   }) : _backoff = backoff ?? BackoffPolicy() {
     if (batchSize <= 0) {
       throw ArgumentError.value(batchSize, 'batchSize', 'Must be positive');
@@ -30,11 +37,16 @@ final class SyncEngine {
     if (maxAttempts <= 0) {
       throw ArgumentError.value(maxAttempts, 'maxAttempts', 'Must be positive');
     }
+    if (pageSize <= 0) {
+      throw ArgumentError.value(pageSize, 'pageSize', 'Must be positive');
+    }
   }
 
   static const String _noAnswer = 'No answer from the server';
 
   final Outbox _outbox;
+  final RecordStore _records;
+  final HlcClock _clock;
   final RemoteTransport _transport;
   final BackoffPolicy _backoff;
 
@@ -43,6 +55,9 @@ final class SyncEngine {
 
   /// How many failed sends a mutation survives before it stays failed.
   final int maxAttempts;
+
+  /// The most changes asked for in one pull page.
+  final int pageSize;
 
   /// Sends one batch of pending mutations and records every result.
   ///
@@ -95,6 +110,55 @@ final class SyncEngine {
       failed: failed,
       retryAfter: _backoff.delayFor(mostFailedSends),
     );
+  }
+
+  /// Fetches every page of remote changes after the saved cursor and applies
+  /// them to the record store.
+  ///
+  /// For each page it first absorbs every timestamp in the clock, so a page
+  /// with a timestamp too far ahead is not applied at all. Then it applies the
+  /// changes and saves the new cursor. A page applied twice, after a crash,
+  /// ends in the same records.
+  ///
+  /// A [TransportException] or an [HlcException] goes up to the caller, and the
+  /// cursor stays where the last good page left it. Throws a [StateError] if
+  /// the server says there is more but does not move the cursor.
+  Future<PullReport> pullOnce() async {
+    var state = await _outbox.loadState();
+    var applied = 0;
+    var pages = 0;
+
+    while (true) {
+      final page = await _transport.pull(cursor: state.cursor, limit: pageSize);
+
+      if (page.hasMore && page.nextCursor == state.cursor) {
+        throw StateError(
+          'The server has more changes but did not move the cursor '
+          '${page.nextCursor}',
+        );
+      }
+
+      for (final change in page.changes) {
+        _clock.receive(change.hlc);
+      }
+
+      for (final change in page.changes) {
+        switch (change.op) {
+          case MutationOp.upsert:
+            await _records.put(change.entity, change.entityId, change.payload!);
+          case MutationOp.delete:
+            await _records.remove(change.entity, change.entityId);
+        }
+      }
+
+      state = state.copyWith(cursor: page.nextCursor, lastHlc: _clock.last);
+      await _outbox.saveState(state);
+
+      applied += page.changes.length;
+      pages++;
+
+      if (!page.hasMore) return PullReport(applied: applied, pages: pages);
+    }
   }
 
   /// Sends [batch] and indexes the answers by mutation id.

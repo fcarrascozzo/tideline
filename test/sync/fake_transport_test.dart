@@ -21,17 +21,26 @@ void main() {
     await transport.push([upsertMutation(2), upsertMutation(3)]);
 
     expect(transport.pushed.length, 2);
-    expect(transport.pushed[1].map((m) => m.id), [mutationId(2), mutationId(3)]);
+    expect(transport.pushed[1].map((m) => m.id), [
+      mutationId(2),
+      mutationId(3),
+    ]);
   });
 
   test('answers as the test tells it, including by throwing', () async {
-    final transport = FakeTransport()..onPush = (batch) async => [PushRejected(batch.first.id, 'invalid')];
+    final transport = FakeTransport()
+      ..onPush = (batch) async => [PushRejected(batch.first.id, 'invalid')];
 
-    expect(await transport.push([upsertMutation(1)]), [PushRejected(mutationId(1), 'invalid')]);
+    expect(await transport.push([upsertMutation(1)]), [
+      PushRejected(mutationId(1), 'invalid'),
+    ]);
 
     transport.onPush = (batch) async => throw const TransportException('down');
 
-    expect(() => transport.push([upsertMutation(1)]), throwsA(isA<TransportException>()));
+    expect(
+      () => transport.push([upsertMutation(1)]),
+      throwsA(isA<TransportException>()),
+    );
   });
 
   test('answers a pull with nothing by default and records it', () async {
@@ -43,7 +52,10 @@ void main() {
     expect(first.changes, isEmpty);
     expect(first.nextCursor, 'start');
     expect(second.nextCursor, 'c1');
-    expect(transport.pulled, [(cursor: null, limit: 10), (cursor: 'c1', limit: 5)]);
+    expect(transport.pulled, [
+      (cursor: null, limit: 10),
+      (cursor: 'c1', limit: 5),
+    ]);
   });
 
   test('answers a pull as the test tells it', () async {

@@ -15,6 +15,7 @@ export 'src/store/local_store.dart' show LocalStore;
 export 'src/store/outbox.dart' show Outbox;
 export 'src/store/record_store.dart' show RecordStore;
 export 'src/sync/backoff_policy.dart';
+export 'src/sync/pull_report.dart';
 export 'src/sync/pull_result.dart';
 export 'src/sync/push_report.dart';
 export 'src/sync/push_result.dart';
