@@ -74,6 +74,16 @@ void main() {
   test('exports the backoff policy', () {
     expect(BackoffPolicy().delayFor(1), const Duration(seconds: 2));
   });
+
+  test('exports the sync engine', () {
+    final engine = SyncEngine(
+      outbox: InMemoryLocalStore(nodeId: 'device_1'),
+      transport: _NoTransport(),
+    );
+
+    expect(engine.batchSize, 50);
+    expect(const PushReport().failed, 0);
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {
@@ -88,4 +98,9 @@ final class _NoteCodec implements EntityCodec<String> {
 
   @override
   String decode(Map<String, Object?> map) => map['text']! as String;
+}
+
+class _NoTransport implements RemoteTransport {
+  @override
+  Future<List<PushResult>> push(List<Mutation> batch) async => [];
 }
