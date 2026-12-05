@@ -70,6 +70,10 @@ void main() {
     expect(result.mutationId, 'id');
     expect(const TransportException('x'), isA<Exception>());
   });
+
+  test('exports the backoff policy', () {
+    expect(BackoffPolicy().delayFor(1), const Duration(seconds: 2));
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {
