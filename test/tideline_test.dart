@@ -61,6 +61,15 @@ void main() {
     expect(await records.recordOf('task', 't1'), {'title': 'Buy milk'});
     expect(await outbox.loadState(), SyncState.initial(nodeId: 'a'));
   });
+
+  test('exports the transport types', () {
+    final RemoteTransport? transport = null;
+    const PushResult result = PushAccepted('id');
+
+    expect(transport, isNull);
+    expect(result.mutationId, 'id');
+    expect(const TransportException('x'), isA<Exception>());
+  });
 }
 
 final class _NoteCodec implements EntityCodec<String> {
