@@ -69,6 +69,17 @@ abstract interface class Outbox {
   /// Throws an [ArgumentError] if [maxAttempts] is not positive.
   Future<void> requeueFailed({required int maxAttempts});
 
+  /// Puts the failed mutation with this [id] back in the queue, as a new
+  /// start: its attempts go back to zero.
+  ///
+  /// It is the way out for a mutation that reached the attempt limit, which
+  /// [requeueFailed] leaves alone. A rejected mutation cannot come back,
+  /// because the server refused it for good.
+  ///
+  /// Throws a [StateError] if the id is unknown or the mutation is not failed.
+  /// Nothing changes in that case.
+  Future<void> requeue(String id);
+
   /// Reads the saved sync state, or the initial state if none was saved.
   Future<SyncState> loadState();
 

@@ -477,6 +477,101 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
       });
     });
 
+    group('requeue', () {
+      test('puts a failed mutation back with the attempts reset', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'timeout');
+
+        await outbox.requeue(mutationId(1));
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('lets claimPending take the mutation again', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'timeout');
+
+        await outbox.requeue(mutationId(1));
+
+        expect((await outbox.claimPending(limit: 10)).map((m) => m.id), [
+          mutationId(1),
+        ]);
+      });
+
+      test('brings back a mutation that reached the limit', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'timeout');
+        await outbox.requeueFailed(maxAttempts: 1);
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationFailed(1, 'timeout'),
+        );
+
+        await outbox.requeue(mutationId(1));
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('moves the mutation from the failed to the pending stage', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'timeout');
+
+        await outbox.requeue(mutationId(1));
+
+        final counts = await outbox.counts();
+        expect(counts[MutationStage.failed], 0);
+        expect(counts[MutationStage.pending], 1);
+      });
+
+      test('throws for an id that was never queued', () async {
+        await expectLater(outbox.requeue(mutationId(9)), throwsStateError);
+      });
+
+      test(
+        'throws and changes nothing when the mutation is not failed',
+        () async {
+          await outbox.enqueue(upsertMutation(1, entityId: 'a'));
+          await outbox.enqueue(upsertMutation(2, entityId: 'b'));
+          await outbox.enqueue(upsertMutation(3, entityId: 'c'));
+          await outbox.claimPending(limit: 10);
+          await outbox.markAcked([mutationId(1)]);
+          await outbox.markRejected(mutationId(2), 'no');
+          await outbox.enqueue(upsertMutation(4, entityId: 'd'));
+
+          for (final n in [1, 2, 3, 4]) {
+            await expectLater(outbox.requeue(mutationId(n)), throwsStateError);
+          }
+
+          expect(
+            (await outbox.mutationOf(mutationId(1)))!.status,
+            isA<MutationAcked>(),
+          );
+          expect(
+            (await outbox.mutationOf(mutationId(2)))!.status,
+            MutationRejected('no'),
+          );
+          expect(
+            (await outbox.mutationOf(mutationId(3)))!.status,
+            MutationInFlight(0),
+          );
+          expect(
+            (await outbox.mutationOf(mutationId(4)))!.status,
+            MutationPending(0),
+          );
+        },
+      );
+    });
+
     group('requeueFailed', () {
       test('puts a failed mutation back with the attempts kept', () async {
         await outbox.enqueue(upsertMutation(1));

@@ -198,6 +198,11 @@ final class InMemoryLocalStore implements LocalStore {
   }
 
   @override
+  Future<void> requeue(String id) async {
+    _outbox[id] = _requireFailed(id).requeue();
+  }
+
+  @override
   Future<SyncState> loadState() async => _state;
 
   @override
@@ -258,6 +263,18 @@ final class InMemoryLocalStore implements LocalStore {
     }
     if (mutation.status is! MutationInFlight) {
       throw StateError('Mutation $id is not in flight: ${mutation.status}');
+    }
+    return mutation;
+  }
+
+  /// The mutation with this [id], which must be failed.
+  Mutation _requireFailed(String id) {
+    final mutation = _outbox[id];
+    if (mutation == null) {
+      throw StateError('Mutation $id was never applied');
+    }
+    if (mutation.status is! MutationFailed) {
+      throw StateError('Mutation $id is not failed: ${mutation.status}');
     }
     return mutation;
   }
