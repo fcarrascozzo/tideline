@@ -42,10 +42,11 @@ Disponível hoje:
   mudanças remotas, o `syncOnce` faz os dois e o `recoverOrphans` limpa depois de uma
   queda.
 - `BackoffPolicy`: quanto esperar depois de envios que falharam.
+- `ConflictResolver` e `LastWriterWins`: qual de duas escritas no mesmo registro vence. Os
+  deletes ficam guardados como tombstones.
 
 Planejado, nesta ordem:
 
-1. Resolução de conflitos last-write-wins e tombstones.
 1. Um simulador de rede para testes: latência, quedas, duplicatas e troca de ordem.
 1. Documentação e exemplos.
 
@@ -86,7 +87,8 @@ A outbox é a fila de mutações esperando para serem enviadas. Ela fica atrás 
 interfaces pequenas:
 
 - `Outbox` guarda a fila e o estado de sync. Ela nunca mexe nos seus registros.
-- `RecordStore` guarda o registro atual de cada entidade, como mapas.
+- `RecordStore` guarda o registro atual de cada entidade, como mapas, com o carimbo da
+  última escrita que aceitou. Um delete deixa um tombstone com o seu carimbo.
 - `LocalStore` junta as duas e acrescenta o `applyLocal`, que grava o registro e enfileira
   a mutação dele num passo atômico.
 
@@ -177,8 +179,21 @@ O `SyncEngine` leva os dados entre o seu `LocalStore` e um servidor, por um
   envios que falharam. O relatório diz quanto esperar, vindo do `BackoffPolicy`. O motor
   nunca agenda nada: o app decide quando chamá-lo.
 
-Por enquanto uma mudança remota substitui o registro local mesmo que ainda haja uma edição
-local na fila. A resolução de conflitos vem a seguir.
+### Conflitos
+
+Toda escrita num registro, local ou remota, leva o `Hlc` da sua mutação, e o `RecordStore`
+pergunta a um `ConflictResolver` se ela substitui a última escrita que aceitou. O padrão,
+`LastWriterWins`, fica com a escrita de maior `Hlc`. Uma escrita com o mesmo `Hlc` não
+vence: é a mesma escrita voltando, então repetir não faz mal.
+
+- Uma mudança remota mais velha que uma edição local perde, e uma mais nova vence. A
+  mutação local continua na fila de qualquer jeito, porque o servidor ainda precisa
+  saber dela.
+- Um delete é guardado como tombstone com o seu `Hlc`. Um upsert mais velho que chegue
+  depois não traz o registro de volta, e um mais novo traz.
+- O `PullReport.applied` conta só as mudanças que o store aceitou.
+- Por enquanto os tombstones ficam para sempre. Passe o seu próprio `ConflictResolver` ao
+  `InMemoryLocalStore` para mudar a regra.
 
 ```dart
 import 'package:tideline/tideline.dart';

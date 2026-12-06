@@ -7,3 +7,6 @@
   reference implementation.
 - Sync cycle: `RemoteTransport`, `SyncEngine` (`pushOnce`, `pullOnce`, `syncOnce`
   and `recoverOrphans`) and `BackoffPolicy`.
+- Conflict resolution: `ConflictResolver` and `LastWriterWins`. The `RecordStore` keeps
+  the `Hlc` of every write and keeps deletes as tombstones, and the pull counts only the
+  changes it accepted.

@@ -37,10 +37,11 @@ Available today:
 - `SyncEngine`: the sync cycle. `pushOnce` sends the queue, `pullOnce` applies remote
   changes, `syncOnce` does both and `recoverOrphans` cleans up after a crash.
 - `BackoffPolicy`: how long to wait after failed sends.
+- `ConflictResolver` and `LastWriterWins`: which of two writes to the same record wins.
+  Deletes are kept as tombstones.
 
 Planned, in this order:
 
-1. Last-write-wins conflict resolution and tombstones.
 1. A network simulator for tests: latency, drops, duplicates and reordering.
 1. Documentation and examples.
 
@@ -80,7 +81,8 @@ The outbox is the queue of mutations waiting to be sent. It lives behind two sma
 interfaces:
 
 - `Outbox` holds the queue and the sync state. It never touches your records.
-- `RecordStore` holds the current record of each entity, as plain maps.
+- `RecordStore` holds the current record of each entity, as plain maps, with the
+  timestamp of the last write it accepted. A delete leaves a tombstone with its timestamp.
 - `LocalStore` joins both and adds `applyLocal`, which saves the record and queues its
   mutation as one atomic step.
 
@@ -171,8 +173,20 @@ The `SyncEngine` moves data between your `LocalStore` and a server, through a
   `maxAttempts` failed sends. The report says how long to wait, from the
   `BackoffPolicy`. The engine never schedules anything: the app decides when to call it.
 
-For now a remote change replaces the local record even if a local edit is still in the
-queue. Conflict resolution comes next.
+### Conflicts
+
+Every write to a record, local or remote, carries the `Hlc` of its mutation, and the
+`RecordStore` asks a `ConflictResolver` whether it replaces the last write it accepted.
+The default, `LastWriterWins`, keeps the write with the greatest `Hlc`. A write with the
+same `Hlc` does not win: it is the same write coming back, so replays are harmless.
+
+- A remote change older than a local edit loses, and a newer one wins. The local mutation
+  stays in the queue either way, because the server must still hear about it.
+- A delete is stored as a tombstone with its `Hlc`. An older upsert that arrives later
+  does not bring the record back, and a newer one does.
+- `PullReport.applied` counts only the changes the store accepted.
+- Tombstones are kept forever for now. Pass your own `ConflictResolver` to
+  `InMemoryLocalStore` to change the rule.
 
 ```dart
 import 'package:tideline/tideline.dart';
