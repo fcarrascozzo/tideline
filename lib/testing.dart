@@ -5,3 +5,4 @@ library;
 export 'src/testing/fault_plan.dart';
 export 'src/testing/simulated_network.dart';
 export 'src/testing/simulated_server.dart';
+export 'src/testing/simulated_transport.dart';
