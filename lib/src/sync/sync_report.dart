@@ -17,6 +17,11 @@ final class SyncReport {
   /// It comes from the push: zero when nothing failed.
   Duration get retryAfter => push.retryAfter;
 
+  /// Whether the outbox still holds pending mutations after the push.
+  ///
+  /// It comes from the push.
+  bool get hasMorePending => push.hasMorePending;
+
   @override
   bool operator ==(Object other) =>
       other is SyncReport && other.push == push && other.pull == pull;

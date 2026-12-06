@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import '../hlc/hlc_clock.dart';
 import '../mutation/mutation.dart';
+import '../mutation/mutation_stage.dart';
 import '../mutation/mutation_status.dart';
 import '../store/outbox.dart';
 import '../store/record_store.dart';
@@ -88,6 +89,11 @@ final class SyncEngine {
   /// If the transport throws something that is not a [TransportException],
   /// the batch is marked as failed and the error is rethrown, so nothing stays
   /// in flight.
+  ///
+  /// Sends one batch of pending mutations and records every result.
+  ///
+  /// The report says if pending mutations are left, so the app knows whether
+  /// to call again.
   Future<PushReport> pushOnce() async {
     await _saveClock();
     await _outbox.requeueFailed(maxAttempts: maxAttempts);
@@ -129,11 +135,14 @@ final class SyncEngine {
 
     if (accepted.isNotEmpty) await _outbox.markAcked(accepted);
 
+    final counts = await _outbox.counts();
+
     return PushReport(
       accepted: accepted.length,
       rejected: rejected,
       failed: failed,
       retryAfter: _backoff.delayFor(mostFailedSends),
+      hasMorePending: counts[MutationStage.pending]! > 0,
     );
   }
 

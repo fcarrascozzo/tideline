@@ -76,6 +76,65 @@ void main() {
       expect(await statusOf(3), MutationPending(0));
     });
 
+    test('says there is more when the batch left pending mutations', () async {
+      engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        batchSize: 2,
+      );
+      await enqueue(1);
+      await enqueue(2);
+      await enqueue(3);
+
+      final report = await engine.pushOnce();
+
+      expect(report, const PushReport(accepted: 2, hasMorePending: true));
+    });
+
+    test('says there is no more when everything was sent', () async {
+      await enqueue(1);
+      await enqueue(2);
+
+      final report = await engine.pushOnce();
+
+      expect(report.hasMorePending, isFalse);
+    });
+
+    test('does not count a mutation that failed in the pass', () async {
+      await enqueue(1);
+      answerWith((m) => PushFailed(m.id, 'busy'));
+
+      final report = await engine.pushOnce();
+
+      expect(report.failed, 1);
+      expect(report.hasMorePending, isFalse);
+    });
+
+    test('calling again while there is more sends the whole queue', () async {
+      engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+        batchSize: 2,
+      );
+      for (var n = 1; n <= 5; n++) {
+        await enqueue(n);
+      }
+
+      var passes = 0;
+      PushReport report;
+      do {
+        report = await engine.pushOnce();
+        passes++;
+      } while (report.hasMorePending);
+
+      expect(passes, 3);
+      expect((await store.counts())[MutationStage.acked], 5);
+    });
+
     test('records the reason of a rejection', () async {
       await enqueue(1);
       answerWith((m) => PushRejected(m.id, 'invalid'));

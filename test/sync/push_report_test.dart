@@ -11,6 +11,21 @@ void main() {
     expect(report.retryAfter, Duration.zero);
   });
 
+  test('starts with no pending mutations left', () {
+    expect(const PushReport().hasMorePending, isFalse);
+  });
+
+  test('differs when only hasMorePending differs', () {
+    expect(
+      const PushReport(accepted: 1, hasMorePending: true),
+      isNot(const PushReport(accepted: 1)),
+    );
+    expect(
+      const PushReport(accepted: 1, hasMorePending: true),
+      const PushReport(accepted: 1, hasMorePending: true),
+    );
+  });
+
   test('is equal when every field is the same', () {
     const a = PushReport(
       accepted: 2,

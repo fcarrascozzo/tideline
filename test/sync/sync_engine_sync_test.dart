@@ -39,6 +39,22 @@ void main() {
       );
     });
 
+    test('says there is more to push when the batch left some', () async {
+      engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: HlcClock(nodeId: 'device_1', clock: FakeClock(5000)),
+        transport: transport,
+        batchSize: 1,
+      );
+      await store.enqueue(upsertMutation(1, entityId: 'a'));
+      await store.enqueue(upsertMutation(2, entityId: 'b'));
+
+      final report = await engine.syncOnce();
+
+      expect(report.hasMorePending, isTrue);
+    });
+
     test('pushes before it pulls', () async {
       final calls = <String>[];
       transport.onPush = (batch) async {

@@ -13,6 +13,17 @@ void main() {
     expect(report.retryAfter, const Duration(seconds: 2));
   });
 
+  test('says there are pending mutations as the push does', () {
+    const more = SyncReport(
+      push: PushReport(accepted: 50, hasMorePending: true),
+      pull: PullReport(),
+    );
+    const done = SyncReport(push: PushReport(), pull: PullReport());
+
+    expect(more.hasMorePending, isTrue);
+    expect(done.hasMorePending, isFalse);
+  });
+
   test('is equal when both reports are, and differs otherwise', () {
     const a = SyncReport(push: PushReport(accepted: 1), pull: PullReport());
     const b = SyncReport(push: PushReport(accepted: 1), pull: PullReport());

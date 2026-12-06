@@ -6,6 +6,7 @@ final class PushReport {
     this.rejected = 0,
     this.failed = 0,
     this.retryAfter = Duration.zero,
+    this.hasMorePending = false,
   });
 
   /// How many mutations the server accepted.
@@ -22,19 +23,29 @@ final class PushReport {
   /// Zero when nothing failed.
   final Duration retryAfter;
 
+  /// Whether the outbox still holds pending mutations after this pass.
+  ///
+  /// When true, call the engine again right away. Mutations that failed in
+  /// this pass are not pending: they come back at the start of the next pass,
+  /// and [retryAfter] says when to call.
+  final bool hasMorePending;
+
   @override
   bool operator ==(Object other) =>
       other is PushReport &&
       other.accepted == accepted &&
       other.rejected == rejected &&
       other.failed == failed &&
-      other.retryAfter == retryAfter;
+      other.retryAfter == retryAfter &&
+      other.hasMorePending == hasMorePending;
 
   @override
-  int get hashCode => Object.hash(accepted, rejected, failed, retryAfter);
+  int get hashCode =>
+      Object.hash(accepted, rejected, failed, retryAfter, hasMorePending);
 
   @override
   String toString() =>
       'PushReport(accepted: $accepted, rejected: $rejected, '
-      'failed: $failed, retryAfter: $retryAfter)';
+      'failed: $failed, retryAfter: $retryAfter, '
+      'hasMorePending: $hasMorePending)';
 }
