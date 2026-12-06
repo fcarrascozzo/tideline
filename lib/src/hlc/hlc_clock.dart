@@ -23,10 +23,11 @@ final class HlcClock {
   /// the time parts of [lastSeen] are used, so it may come from another node.
   HlcClock({
     required this.nodeId,
-    required this._clock,
+    required Clock clock,
     this.maxDrift = const Duration(minutes: 1),
     Hlc? lastSeen,
-  }) : _last = Hlc(
+  }) : _clock = clock,
+       _last = Hlc(
          physicalMs: lastSeen?.physicalMs ?? 0,
          counter: lastSeen?.counter ?? 0,
          nodeId: nodeId,

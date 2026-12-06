@@ -21,8 +21,9 @@ final class InMemoryLocalStore implements LocalStore {
   /// keeps the last writer by default.
   InMemoryLocalStore({
     required String nodeId,
-    this._resolver = const LastWriterWins(),
-  }) : _state = SyncState.initial(nodeId: nodeId);
+    ConflictResolver resolver = const LastWriterWins(),
+  }) : _resolver = resolver,
+       _state = SyncState.initial(nodeId: nodeId);
 
   static const DeepCollectionEquality _equality = DeepCollectionEquality();
 

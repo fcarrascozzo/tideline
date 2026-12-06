@@ -271,15 +271,17 @@ void main() {
     });
 
     test('markRejected moves in flight to rejected with the reason', () {
-      final mutation = _build(status: MutationInFlight(1))
-          .markRejected('invalid payload');
+      final mutation = _build(
+        status: MutationInFlight(1),
+      ).markRejected('invalid payload');
 
       expect(mutation.status, MutationRejected('invalid payload'));
     });
 
     test('markFailed moves in flight to failed and counts the attempt', () {
-      final mutation = _build(status: MutationInFlight(3))
-          .markFailed('timeout');
+      final mutation = _build(
+        status: MutationInFlight(3),
+      ).markFailed('timeout');
 
       expect(mutation.status, MutationFailed(4, 'timeout'));
     });
@@ -297,8 +299,9 @@ void main() {
     });
 
     test('requeue can keep the attempts of the failed mutation', () {
-      final mutation = _build(status: MutationFailed(4, 'timeout'))
-          .requeue(keepAttempts: true);
+      final mutation = _build(
+        status: MutationFailed(4, 'timeout'),
+      ).requeue(keepAttempts: true);
 
       expect(mutation.status, MutationPending(4));
     });

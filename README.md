@@ -344,7 +344,7 @@ Tideline does not ship a server. Whatever server you write has to follow a few r
 
 ## Requirements
 
-Dart 3.14 or newer.
+Dart 3.8 or newer.
 
 ## Design notes
 

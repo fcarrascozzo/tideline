@@ -19,8 +19,9 @@ final class UuidV7IdGenerator implements IdGenerator {
   /// Creates a generator that reads the time from [clock].
   ///
   /// Pass [random] to make the random part repeatable in tests.
-  UuidV7IdGenerator({required this._clock, Random? random})
-    : _random = random ?? Random.secure();
+  UuidV7IdGenerator({required Clock clock, Random? random})
+    : _clock = clock,
+      _random = random ?? Random.secure();
 
   static const Uuid _uuid = Uuid();
 

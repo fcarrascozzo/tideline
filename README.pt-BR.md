@@ -356,7 +356,7 @@ o `SimulatedServer` de `package:tideline/testing.dart` é uma referência que fu
 
 ## Requisitos
 
-Dart 3.14 ou mais novo.
+Dart 3.8 ou mais novo.
 
 ## Notas de design
 

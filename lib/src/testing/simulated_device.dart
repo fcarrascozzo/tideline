@@ -16,14 +16,17 @@ import 'simulated_transport.dart';
 final class SimulatedDevice {
   /// Creates a device named [nodeId] on [network].
   ///
-  /// [_batchSize], [_maxAttempts] and [_pageSize] go to its [SyncEngine].
+  /// [batchSize], [maxAttempts] and [pageSize] go to its [SyncEngine].
   SimulatedDevice({
     required this.nodeId,
     required this.network,
-    this._batchSize = 50,
-    this._maxAttempts = 5,
-    this._pageSize = 100,
-  }) : store = InMemoryLocalStore(nodeId: nodeId),
+    int batchSize = 50,
+    int maxAttempts = 5,
+    int pageSize = 100,
+  }) : _batchSize = batchSize,
+       _maxAttempts = maxAttempts,
+       _pageSize = pageSize,
+       store = InMemoryLocalStore(nodeId: nodeId),
        clock = HlcClock(nodeId: nodeId, clock: network),
        _ids = UuidV7IdGenerator(clock: network, random: network.newRandom());
 

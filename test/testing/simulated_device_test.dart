@@ -41,9 +41,9 @@ void main() {
     await device.upsert('task', 't1', {'title': 'a'});
     await device.upsert('task', 't1', {'title': 'b'});
 
-    final ids = (await device.store.mutationsIn({MutationStage.pending}))
-        .map((m) => m.id)
-        .toSet();
+    final ids = (await device.store.mutationsIn({
+      MutationStage.pending,
+    })).map((m) => m.id).toSet();
     expect(ids, hasLength(2));
   });
 

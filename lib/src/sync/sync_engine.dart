@@ -24,16 +24,20 @@ final class SyncEngine {
   /// Throws an [ArgumentError] if [batchSize], [maxAttempts] or [pageSize] is
   /// not positive.
   SyncEngine({
-    required this._outbox,
-    required this._records,
-    required this._clock,
-    required this._transport,
+    required Outbox outbox,
+    required RecordStore records,
+    required HlcClock clock,
+    required RemoteTransport transport,
     BackoffPolicy? backoff,
     this.batchSize = 50,
     this.maxAttempts = 5,
     this.pageSize = 100,
     this.purgeAcked = true,
-  }) : _backoff = backoff ?? BackoffPolicy() {
+  }) : _outbox = outbox,
+       _records = records,
+       _clock = clock,
+       _transport = transport,
+       _backoff = backoff ?? BackoffPolicy() {
     if (batchSize <= 0) {
       throw ArgumentError.value(batchSize, 'batchSize', 'Must be positive');
     }

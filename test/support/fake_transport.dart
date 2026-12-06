@@ -9,16 +9,14 @@ class FakeTransport implements RemoteTransport {
   final List<({String? cursor, int limit})> pulled = [];
 
   /// Decides the answer to a batch. By default it accepts everything.
-  Future<List<PushResult>> Function(List<Mutation> batch) onPush = (
-    batch,
-  ) async => [for (final m in batch) PushAccepted(m.id)];
+  Future<List<PushResult>> Function(List<Mutation> batch) onPush =
+      (batch) async => [for (final m in batch) PushAccepted(m.id)];
 
   /// Decides the answer to a pull. By default there is nothing new, and the
   /// cursor stays where it was.
-  Future<PullResult> Function(String? cursor, int limit) onPull = (
-    cursor,
-    limit,
-  ) async => PullResult(changes: const [], nextCursor: cursor ?? 'start');
+  Future<PullResult> Function(String? cursor, int limit) onPull =
+      (cursor, limit) async =>
+          PullResult(changes: const [], nextCursor: cursor ?? 'start');
 
   @override
   Future<List<PushResult>> push(List<Mutation> batch) {

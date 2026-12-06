@@ -23,7 +23,8 @@ final class SimulatedServer {
   ///
   /// [_resolver] decides which of two writes to the same record wins. It keeps
   /// the last writer by default.
-  SimulatedServer({this._resolver = const LastWriterWins()});
+  SimulatedServer({ConflictResolver resolver = const LastWriterWins()})
+    : _resolver = resolver;
 
   final ConflictResolver _resolver;
 
