@@ -1,0 +1,6 @@
+/// A simulated network to test sync across devices, with seeded faults and
+/// virtual time.
+library;
+
+export 'src/testing/fault_plan.dart';
+export 'src/testing/simulated_network.dart';
