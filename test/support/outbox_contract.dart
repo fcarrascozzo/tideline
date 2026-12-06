@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:tideline/src/hlc/hlc.dart';
+import 'package:tideline/src/mutation/mutation_stage.dart';
 import 'package:tideline/src/mutation/mutation_status.dart';
 import 'package:tideline/src/store/outbox.dart';
 import 'package:tideline/src/sync/sync_state.dart';
@@ -150,6 +151,117 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
 
       test('is null for an id that was never queued', () async {
         expect(await outbox.mutationOf(mutationId(99)), isNull);
+      });
+    });
+
+    group('mutationsIn', () {
+      test('is empty when nothing was queued', () async {
+        expect(await outbox.mutationsIn(MutationStage.values.toSet()), isEmpty);
+      });
+
+      test('returns only the mutations in the given stage', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.enqueue(upsertMutation(2));
+        await outbox.claimPending(limit: 1);
+
+        final pending = await outbox.mutationsIn({MutationStage.pending});
+        final inFlight = await outbox.mutationsIn({MutationStage.inFlight});
+
+        expect(pending.map((m) => m.id), [mutationId(2)]);
+        expect(inFlight.map((m) => m.id), [mutationId(1)]);
+        expect(inFlight.single.status, MutationInFlight(0));
+      });
+
+      test('joins several stages, oldest first', () async {
+        for (final n in [3, 1, 2]) {
+          await outbox.enqueue(upsertMutation(n));
+        }
+        await outbox.claimPending(limit: 2);
+
+        final found = await outbox.mutationsIn({
+          MutationStage.pending,
+          MutationStage.inFlight,
+        });
+
+        expect(found.map((m) => m.id), [
+          mutationId(1),
+          mutationId(2),
+          mutationId(3),
+        ]);
+      });
+
+      test('breaks a timestamp tie by id', () async {
+        await outbox.enqueue(upsertMutation(2, counter: 5));
+        await outbox.enqueue(upsertMutation(1, counter: 5));
+
+        final found = await outbox.mutationsIn({MutationStage.pending});
+
+        expect(found.map((m) => m.id), [mutationId(1), mutationId(2)]);
+      });
+
+      test('is empty for an empty set of stages', () async {
+        await outbox.enqueue(upsertMutation(1));
+
+        expect(await outbox.mutationsIn({}), isEmpty);
+      });
+
+      test('follows a mutation as it changes stage', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'boom');
+
+        expect(await outbox.mutationsIn({MutationStage.pending}), isEmpty);
+        expect(await outbox.mutationsIn({MutationStage.inFlight}), isEmpty);
+        expect(
+          (await outbox.mutationsIn({MutationStage.failed})).single.status,
+          MutationFailed(1, 'boom'),
+        );
+      });
+
+      test('returns a copy that does not change the store', () async {
+        await outbox.enqueue(upsertMutation(1));
+
+        final found = await outbox.mutationsIn({MutationStage.pending});
+        found.clear();
+
+        expect(await outbox.mutationsIn({MutationStage.pending}), hasLength(1));
+      });
+    });
+
+    group('counts', () {
+      test('has every stage at zero for an empty outbox', () async {
+        expect(await outbox.counts(), {
+          MutationStage.pending: 0,
+          MutationStage.inFlight: 0,
+          MutationStage.acked: 0,
+          MutationStage.rejected: 0,
+          MutationStage.failed: 0,
+        });
+      });
+
+      test('counts the mutations in each stage', () async {
+        for (var n = 1; n <= 5; n++) {
+          await outbox.enqueue(upsertMutation(n));
+        }
+        await outbox.claimPending(limit: 4);
+        await outbox.markAcked([mutationId(1)]);
+        await outbox.markRejected(mutationId(2), 'invalid');
+        await outbox.markFailed(mutationId(3), 'boom');
+
+        expect(await outbox.counts(), {
+          MutationStage.pending: 1,
+          MutationStage.inFlight: 1,
+          MutationStage.acked: 1,
+          MutationStage.rejected: 1,
+          MutationStage.failed: 1,
+        });
+      });
+
+      test('cannot be changed by the caller', () async {
+        final counts = await outbox.counts();
+
+        expect(() => counts[MutationStage.pending] = 9, throwsUnsupportedError);
+        expect((await outbox.counts())[MutationStage.pending], 0);
       });
     });
 

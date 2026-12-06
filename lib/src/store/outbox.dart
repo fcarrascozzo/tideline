@@ -1,4 +1,5 @@
 import '../mutation/mutation.dart';
+import '../mutation/mutation_stage.dart';
 import '../sync/sync_state.dart';
 
 /// The queue of local changes waiting to be sent, plus the sync state.
@@ -17,6 +18,19 @@ abstract interface class Outbox {
   /// The mutation with this [id] as the store holds it now, or null if the id
   /// was never queued.
   Future<Mutation?> mutationOf(String id);
+
+  /// The mutations whose stage is in [stages], oldest first.
+  ///
+  /// The order is the timestamp of the mutation, and the id breaks a tie, the
+  /// same order [claimPending] uses. An empty set gives an empty list. The
+  /// list is a copy, so changing it does not change the store.
+  Future<List<Mutation>> mutationsIn(Set<MutationStage> stages);
+
+  /// How many mutations the store holds in each stage.
+  ///
+  /// Every stage is in the map, with zero when there is none. The map cannot
+  /// be changed.
+  Future<Map<MutationStage, int>> counts();
 
   /// Takes up to [limit] pending mutations, oldest first, and marks them in
   /// flight so no other sync cycle sends them again.

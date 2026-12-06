@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import '../hlc/hlc.dart';
 import '../mutation/json_payload.dart';
 import '../mutation/mutation.dart';
+import '../mutation/mutation_stage.dart';
 import '../mutation/mutation_status.dart';
 import '../sync/sync_state.dart';
 import 'conflict_resolver.dart';
@@ -27,6 +28,12 @@ final class InMemoryLocalStore implements LocalStore {
 
   /// The error recorded when a crash interrupts a send that hit the limit.
   static const String _interrupted = 'Interrupted before the server answered';
+
+  /// Orders mutations by timestamp, and by id when the timestamps tie.
+  static int _oldestFirst(Mutation a, Mutation b) {
+    final byHlc = a.hlc.compareTo(b.hlc);
+    return byHlc != 0 ? byHlc : a.id.compareTo(b.id);
+  }
 
   /// Every mutation applied, by mutation id.
   final Map<String, Mutation> _outbox = {};
@@ -110,15 +117,28 @@ final class InMemoryLocalStore implements LocalStore {
   Future<Mutation?> mutationOf(String id) async => _outbox[id];
 
   @override
+  Future<List<Mutation>> mutationsIn(Set<MutationStage> stages) async =>
+      _outbox.values.where((m) => stages.contains(m.stage)).toList()
+        ..sort(_oldestFirst);
+
+  @override
+  Future<Map<MutationStage, int>> counts() async {
+    final counts = {for (final stage in MutationStage.values) stage: 0};
+
+    for (final mutation in _outbox.values) {
+      counts[mutation.stage] = counts[mutation.stage]! + 1;
+    }
+
+    return Map.unmodifiable(counts);
+  }
+
+  @override
   Future<List<Mutation>> claimPending({required int limit}) async {
     _requirePositive(limit, 'limit');
 
     final pending =
         _outbox.values.where((m) => m.status is MutationPending).toList()
-          ..sort((a, b) {
-            final byHlc = a.hlc.compareTo(b.hlc);
-            return byHlc != 0 ? byHlc : a.id.compareTo(b.id);
-          });
+          ..sort(_oldestFirst);
 
     final claimed = <Mutation>[];
     for (final mutation in pending.take(limit)) {
