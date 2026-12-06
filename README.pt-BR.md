@@ -26,8 +26,8 @@ Disponível hoje:
 
 - `Hlc`, `HlcClock` e `Clock`: carimbos de um relógio lógico híbrido que nunca andam para
   trás.
-- `Mutation`, `MutationOp` e `MutationStatus`: a entrada da outbox, com um ciclo de vida
-  `sealed` de cinco estados.
+- `Mutation`, `MutationOp`, `MutationStatus` e `MutationStage`: a entrada da outbox, com
+  um ciclo de vida `sealed` de cinco estados.
 - `SyncState`: o cursor, o último carimbo e o `nodeId` que um aparelho guarda entre
   execuções.
 - `EntityCodec<T>`: o contrato que converte os seus próprios tipos de e para mapas.
@@ -96,6 +96,17 @@ Um app com banco de dados tipado próprio implementa só a `Outbox` e chama `enq
 da mesma transação que grava os dados. Um app sem banco pode usar o `InMemoryLocalStore`.
 Enfileirar a mesma mutação duas vezes não faz nada, e um id de mutação reutilizado com
 outro conteúdo lança um `StateError`.
+
+Para mostrar o estado da fila, pergunte à outbox:
+
+- `counts()` diz quantas mutações há em cada `MutationStage`: `pending`, `inFlight`,
+  `acked`, `rejected` e `failed`. Todos os estágios aparecem no mapa, com zero quando não
+  há nenhuma.
+- `mutationsIn({MutationStage.failed, MutationStage.rejected})` lista as mutações nesses
+  estágios, da mais antiga para a mais nova. É a tela de "3 mudanças presas".
+- `requeue(id)` devolve uma mutação `Failed` à fila com as tentativas zeradas. É a saída
+  para uma que bateu no `maxAttempts`. Uma `Rejected` não volta, porque o servidor
+  recusou de vez.
 
 ## Uso
 
@@ -178,6 +189,10 @@ O `SyncEngine` leva os dados entre o seu `LocalStore` e um servidor, por um
 - Uma mutação que falhou volta para a fila no próximo passe, até chegar a `maxAttempts`
   envios que falharam. O relatório diz quanto esperar, vindo do `BackoffPolicy`. O motor
   nunca agenda nada: o app decide quando chamá-lo.
+- Um passe envia no máximo `batchSize` mutações. O `hasMorePending` do relatório diz se a
+  fila ainda tem pendentes, e então o app deve chamar de novo na hora. As mutações que
+  falharam no passe não são pendentes: voltam no começo do próximo passe, e o
+  `retryAfter` diz quando chamar.
 
 ### Conflitos
 

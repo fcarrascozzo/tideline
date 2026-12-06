@@ -10,3 +10,6 @@
 - Conflict resolution: `ConflictResolver` and `LastWriterWins`. The `RecordStore` keeps
   the `Hlc` of every write and keeps deletes as tombstones, and the pull counts only the
   changes it accepted.
+- Outbox inspection: `MutationStage`, `Mutation.stage`, `Outbox.mutationsIn`,
+  `Outbox.counts` and `Outbox.requeue`, plus `PushReport.hasMorePending` to tell the app
+  when to call again.

@@ -23,8 +23,8 @@ database or server:
 Available today:
 
 - `Hlc`, `HlcClock` and `Clock`: hybrid logical clock timestamps that never go backwards.
-- `Mutation`, `MutationOp` and `MutationStatus`: the outbox entry, with a sealed lifecycle
-  of five states.
+- `Mutation`, `MutationOp`, `MutationStatus` and `MutationStage`: the outbox entry, with a
+  sealed lifecycle of five states.
 - `SyncState`: the cursor, last timestamp and node id a device keeps between runs.
 - `EntityCodec<T>`: the contract that converts your own types to and from plain maps.
 - `IdGenerator` and `UuidV7IdGenerator`: creates the mutation ids as UUID v7, with an
@@ -90,6 +90,16 @@ An app with its own typed database implements only `Outbox` and calls `enqueue` 
 the same transaction that writes its data. An app without one can use `InMemoryLocalStore`.
 Queuing the same mutation twice does nothing, and a mutation id reused with different
 content throws a `StateError`.
+
+To show the state of the queue, ask the outbox:
+
+- `counts()` says how many mutations are in each `MutationStage`: `pending`, `inFlight`,
+  `acked`, `rejected` and `failed`. Every stage is in the map, with zero when empty.
+- `mutationsIn({MutationStage.failed, MutationStage.rejected})` lists the mutations in
+  those stages, oldest first. That is the "3 changes are stuck" screen.
+- `requeue(id)` puts a failed mutation back in the queue with its attempts reset. It is
+  the way out for one that reached `maxAttempts`. A rejected mutation cannot come back,
+  because the server refused it for good.
 
 ## Usage
 
@@ -172,6 +182,10 @@ The `SyncEngine` moves data between your `LocalStore` and a server, through a
 - A failed mutation goes back in the queue on the next pass, until it reaches
   `maxAttempts` failed sends. The report says how long to wait, from the
   `BackoffPolicy`. The engine never schedules anything: the app decides when to call it.
+- One pass sends at most `batchSize` mutations. `hasMorePending` in the report says if
+  the queue still holds pending ones, and then the app should call again right away.
+  Mutations that failed in the pass are not pending: they come back at the start of the
+  next pass, and `retryAfter` says when to call.
 
 ### Conflicts
 
