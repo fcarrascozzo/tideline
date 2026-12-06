@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 
 import '../hlc/hlc.dart';
 import 'json_payload.dart';
+import 'mutation_stage.dart';
 import 'mutation_status.dart';
 
 /// What a [Mutation] does to its entity.
@@ -194,6 +195,15 @@ final class Mutation {
 
   /// Where the mutation is in its lifecycle.
   final MutationStatus status;
+
+  /// The statge of [status], without its data.
+  MutationStage get stage => switch (status) {
+    MutationPending() => MutationStage.pending,
+    MutationInFlight() => MutationStage.inFlight,
+    MutationAcked() => MutationStage.acked,
+    MutationRejected() => MutationStage.rejected,
+    MutationFailed() => MutationStage.failed,
+  };
 
   /// Starts sending a pending mutation.
   ///

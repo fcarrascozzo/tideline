@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:test/test.dart';
 import 'package:tideline/src/hlc/hlc.dart';
 import 'package:tideline/src/mutation/mutation.dart';
+import 'package:tideline/src/mutation/mutation_stage.dart';
 import 'package:tideline/src/mutation/mutation_status.dart';
 
 const _id = '018f3b7e-1c2d-7a4b-8c9d-0123456789ab';
@@ -218,6 +219,34 @@ void main() {
       expect(
         base,
         isNot(_build(payload: nested(), status: MutationInFlight(0))),
+      );
+    });
+  });
+
+  group('stage', () {
+    test('a pending mutation is in the pending stage', () {
+      expect(_build(status: MutationPending(0)).stage, MutationStage.pending);
+    });
+
+    test('an in flight mutation is in the inFlight stage', () {
+      expect(_build(status: MutationInFlight(1)).stage, MutationStage.inFlight);
+    });
+
+    test('an acked mutation is in the acked stage', () {
+      expect(_build(status: const MutationAcked()).stage, MutationStage.acked);
+    });
+
+    test('a rejected mutation is in the rejected stage', () {
+      expect(
+        _build(status: MutationRejected('invalid')).stage,
+        MutationStage.rejected,
+      );
+    });
+
+    test('a failed mutation is in the failed stage', () {
+      expect(
+        _build(status: MutationFailed(2, 'timeout')).stage,
+        MutationStage.failed,
       );
     });
   });

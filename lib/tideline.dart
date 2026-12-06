@@ -9,6 +9,7 @@ export 'src/hlc/hlc_exception.dart';
 export 'src/id/id_generator.dart' show IdGenerator;
 export 'src/id/uuid_v7_id_generator.dart' show UuidV7IdGenerator;
 export 'src/mutation/mutation.dart' show Mutation, MutationOp;
+export 'src/mutation/mutation_stage.dart';
 export 'src/mutation/mutation_status.dart';
 export 'src/store/conflict_resolver.dart' show ConflictResolver;
 export 'src/store/in_memory_local_store.dart' show InMemoryLocalStore;
