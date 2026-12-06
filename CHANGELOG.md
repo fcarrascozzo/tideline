@@ -13,3 +13,6 @@
 - Outbox inspection: `MutationStage`, `Mutation.stage`, `Outbox.mutationsIn`,
   `Outbox.counts` and `Outbox.requeue`, plus `PushReport.hasMorePending` to tell the app
   when to call again.
+- Network simulator in `package:tideline/testing.dart`: `SimulatedNetwork` with a seed and
+  virtual time, `FaultPlan`, `SimulatedServer`, `SimulatedTransport`, `SimulatedDevice`,
+  `settle` and `divergences`.

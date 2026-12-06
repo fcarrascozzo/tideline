@@ -39,10 +39,11 @@ Available today:
 - `BackoffPolicy`: how long to wait after failed sends.
 - `ConflictResolver` and `LastWriterWins`: which of two writes to the same record wins.
   Deletes are kept as tombstones.
+- `package:tideline/testing.dart`: a network simulator for tests, with seeded faults and
+  virtual time. See [Testing with the simulator](#testing-with-the-simulator).
 
-Planned, in this order:
+Planned:
 
-1. A network simulator for tests: latency, drops, duplicates and reordering.
 1. Documentation and examples.
 
 ## Concepts
@@ -247,6 +248,57 @@ Future<void> main() async {
   print(report.retryAfter); // 0:00:00.000000
 }
 ```
+
+### Testing with the simulator
+
+`package:tideline/testing.dart` runs several devices and a server in one process, on a
+network that breaks calls on purpose. Nothing waits for real: time is virtual, and every
+random choice comes from a seed, so a failing run can be repeated.
+
+The network can do four things to a call, each with a chance you set in a `FaultPlan`:
+
+- `dropRequest`: the server never sees the request.
+- `dropResponse`: the server applies the request, but the answer is lost. This is the one
+  that needs the mutation id to be an idempotency key.
+- `duplicate`: the server receives the request twice.
+- `delay`: the call fails now, and the request reaches the server later, maybe after a
+  newer one.
+
+The `SimulatedServer` accepts each mutation once, by its id, and decides which write wins
+by the `Hlc`. A `SimulatedDevice` is a store, a clock and a `SyncEngine` wired to the
+network. `settle` turns the faults off and syncs until nothing moves, and `divergences`
+lists every record on which a device and the server disagree.
+
+```dart
+import 'package:tideline/testing.dart';
+
+Future<void> main() async {
+  final network = SimulatedNetwork(
+    seed: 42,
+    plan: FaultPlan(
+      dropRequest: 0.2,
+      dropResponse: 0.2,
+      duplicate: 0.1,
+      delay: 0.1,
+    ),
+  );
+  final phone = SimulatedDevice(nodeId: 'phone', network: network);
+  final tablet = SimulatedDevice(nodeId: 'tablet', network: network);
+
+  await phone.upsert('task', 't1', {'title': 'Buy milk'});
+  await tablet.upsert('task', 't1', {'title': 'Buy oat milk'});
+  await phone.sync();
+  await tablet.sync();
+
+  await settle(network, [phone, tablet]);
+
+  print(await divergences(network, [phone, tablet])); // []
+  print(await phone.store.recordOf('task', 't1')); // {title: Buy oat milk}
+}
+```
+
+Run the same scenario over many seeds. When one fails, `divergences` and `settle` put the
+seed in the message, and running that seed again repeats the failure.
 
 ## Requirements
 
