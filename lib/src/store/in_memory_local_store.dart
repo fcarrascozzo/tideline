@@ -1,9 +1,12 @@
 import 'package:collection/collection.dart';
 
+import '../hlc/hlc.dart';
 import '../mutation/json_payload.dart';
 import '../mutation/mutation.dart';
 import '../mutation/mutation_status.dart';
 import '../sync/sync_state.dart';
+import 'conflict_resolver.dart';
+import 'last_writer_wins.dart';
 import 'local_store.dart';
 
 /// A [LocalStore] that keeps everything in memory.
@@ -12,22 +15,32 @@ import 'local_store.dart';
 /// an app without a database. Nothing is saved when the process ends.
 final class InMemoryLocalStore implements LocalStore {
   /// Creates an empty store for the device [nodeId].
-  InMemoryLocalStore({required String nodeId})
-    : _state = SyncState.initial(nodeId: nodeId);
+  ///
+  /// [_resolver] decides which write wins when two touch the same record. It
+  /// keeps the last writer by default.
+  InMemoryLocalStore({
+    required String nodeId,
+    this._resolver = const LastWriterWins(),
+  }) : _state = SyncState.initial(nodeId: nodeId);
 
   static const DeepCollectionEquality _equality = DeepCollectionEquality();
 
   /// The error recorded when a crash interrupts a send that hit the limit.
   static const String _interrupted = 'Interrupted before the server answered';
 
-  /// The current records, by entity name and record id.
-  final Map<(String, String), Map<String, Object?>> _records = {};
-
   /// Every mutation applied, by mutation id.
   final Map<String, Mutation> _outbox = {};
 
   /// The saved sync state. Starts as the initial state of this device.
   SyncState _state;
+
+  final ConflictResolver _resolver;
+
+  /// The last accepted write of each record, by entity name and record id.
+  ///
+  /// A null payload is a tombstone.
+  final Map<(String, String), ({Map<String, Object?>? payload, Hlc hlc})>
+  _entries = {};
 
   @override
   Future<void> enqueue(Mutation mutation) async {
@@ -44,34 +57,54 @@ final class InMemoryLocalStore implements LocalStore {
     // record and the queue change together or not at all.
     _outbox[mutation.id] = mutation;
 
-    final key = (mutation.entity, mutation.entityId);
-    switch (mutation.op) {
-      case MutationOp.upsert:
-        _records[key] = mutation.payload!;
-      case MutationOp.delete:
-        _records.remove(key);
-    }
+    final payload = switch (mutation.op) {
+      MutationOp.upsert => mutation.payload!,
+      MutationOp.delete => null,
+    };
+    _write(mutation.entity, mutation.entityId, payload, mutation.hlc);
   }
 
   @override
-  Future<void> put(
+  Future<bool> put(
     String entity,
     String entityId,
-    Map<String, Object?> payload,
-  ) async {
-    _records[(entity, entityId)] = freezeJsonMap(payload);
-  }
+    Map<String, Object?> payload, {
+    required Hlc hlc,
+  }) async => _write(entity, entityId, freezeJsonMap(payload), hlc);
 
   @override
-  Future<void> remove(String entity, String entityId) async {
-    _records.remove((entity, entityId));
-  }
+  Future<bool> remove(
+    String entity,
+    String entityId, {
+    required Hlc hlc,
+  }) async => _write(entity, entityId, null, hlc);
 
   @override
   Future<Map<String, Object?>?> recordOf(
     String entity,
     String entityId,
-  ) async => _records[(entity, entityId)];
+  ) async => _entries[(entity, entityId)]?.payload;
+
+  @override
+  Future<Hlc?> hlcOf(String entity, String entityId) async =>
+      _entries[(entity, entityId)]?.hlc;
+
+  /// Stores the write if the resolver accepts it. A null [payload] is a delete.
+  bool _write(
+    String entity,
+    String entityId,
+    Map<String, Object?>? payload,
+    Hlc hlc,
+  ) {
+    final key = (entity, entityId);
+
+    if (!_resolver.incomingWins(current: _entries[key]?.hlc, incoming: hlc)) {
+      return false;
+    }
+
+    _entries[key] = (payload: payload, hlc: hlc);
+    return true;
+  }
 
   @override
   Future<Mutation?> mutationOf(String id) async => _outbox[id];

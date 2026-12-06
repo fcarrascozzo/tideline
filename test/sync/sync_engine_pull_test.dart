@@ -49,7 +49,7 @@ void main() {
 
   group('pullOnce', () {
     test('applies upserts and deletes to the record store', () async {
-      await store.put('task', 't2', {'title': 'old'});
+      await store.put('task', 't2', {'title': 'old'}, hlc: stamp(500));
       serve([
         PullResult(
           changes: [upsert('t1', 'new'), delete('t2')],

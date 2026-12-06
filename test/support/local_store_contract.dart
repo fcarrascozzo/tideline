@@ -62,6 +62,43 @@ void localStoreContract(
           expect(await store.recordOf('note', 't1'), {'b': 2});
         });
 
+        test('an upsert keeps the stamp of the mutation', () async {
+          final mutation = upsertMutation(1);
+
+          await store.applyLocal(mutation);
+
+          expect(await store.hlcOf('task', 't1'), mutation.hlc);
+        });
+
+        test('an older upsert is queued but leaves the record alone', () async {
+          await store.applyLocal(upsertMutation(2, payload: {'title': 'new'}));
+          await store.applyLocal(upsertMutation(1, payload: {'title': 'old'}));
+
+          expect(await store.recordOf('task', 't1'), {'title': 'new'});
+          expect(await store.mutationOf(mutationId(1)), isNotNull);
+        });
+
+        test('an older delete does not remove a newer record', () async {
+          await store.applyLocal(upsertMutation(2, payload: {'title': 'new'}));
+          await store.applyLocal(deleteMutation(1));
+
+          expect(await store.recordOf('task', 't1'), {'title': 'new'});
+          expect(await store.mutationOf(mutationId(1)), isNotNull);
+        });
+
+        test('a delete keeps a tombstone that beats an older write', () async {
+          final delete = deleteMutation(2);
+          await store.applyLocal(delete);
+
+          final accepted = await store.put('task', 't1', {
+            'title': 'old',
+          }, hlc: upsertMutation(1).hlc);
+
+          expect(await store.hlcOf('task', 't1'), delete.hlc);
+          expect(accepted, isFalse);
+          expect(await store.recordOf('task', 't1'), isNull);
+        });
+
         test('an upsert queues the mutation as pending', () async {
           await store.applyLocal(upsertMutation(1));
 

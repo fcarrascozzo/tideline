@@ -170,9 +170,18 @@ final class SyncEngine {
       for (final change in page.changes) {
         switch (change.op) {
           case MutationOp.upsert:
-            await _records.put(change.entity, change.entityId, change.payload!);
+            await _records.put(
+              change.entity,
+              change.entityId,
+              change.payload!,
+              hlc: change.hlc,
+            );
           case MutationOp.delete:
-            await _records.remove(change.entity, change.entityId);
+            await _records.remove(
+              change.entity,
+              change.entityId,
+              hlc: change.hlc,
+            );
         }
       }
 

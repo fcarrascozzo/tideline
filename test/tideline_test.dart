@@ -56,7 +56,9 @@ void main() {
     final Outbox outbox = store;
     final RecordStore records = store;
 
-    await records.put('task', 't1', {'title': 'Buy milk'});
+    await records.put('task', 't1', {
+      'title': 'Buy milk',
+    }, hlc: Hlc(physicalMs: 1000, counter: 0, nodeId: 'a'));
 
     expect(await records.recordOf('task', 't1'), {'title': 'Buy milk'});
     expect(await outbox.loadState(), SyncState.initial(nodeId: 'a'));
