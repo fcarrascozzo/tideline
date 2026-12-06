@@ -64,7 +64,8 @@ abstract interface class Outbox {
   /// Puts failed mutations back in the queue, keeping their attempts.
   ///
   /// Only mutations that failed fewer than [maxAttempts] times come back. The
-  /// others stay failed until the app requeues them by hand.
+  /// others stay failed until the app requeues them with [requeue] or drops
+  /// them with [discard].
   ///
   /// Throws an [ArgumentError] if [maxAttempts] is not positive.
   Future<void> requeueFailed({required int maxAttempts});
@@ -74,11 +75,29 @@ abstract interface class Outbox {
   ///
   /// It is the way out for a mutation that reached the attempt limit, which
   /// [requeueFailed] leaves alone. A rejected mutation cannot come back,
-  /// because the server refused it for good.
+  /// because the server refused it for good. Drop it with [discard].
   ///
   /// Throws a [StateError] if the id is unknown or the mutation is not failed.
   /// Nothing changes in that case.
   Future<void> requeue(String id);
+
+  /// Removes every acknowledged mutation and returns how many it removed.
+  ///
+  /// The server already has them, so nothing is lost. Afterwards [mutationOf]
+  /// gives null for those ids, and [counts] shows zero acked. Queuing one of
+  /// those ids again is not seen as a replay, but the server ignores it
+  /// because the id is an idempotency key.
+  Future<int> purgeAcked();
+
+  /// Removes the rejected or failed mutation with this [id] from the queue.
+  ///
+  /// It does not touch the record: the local write stays as it is. Only a
+  /// mutation that is stuck can be discarded. A pending or in-flight one may
+  /// still reach the server, and an acked one goes away with [purgeAcked].
+  ///
+  /// Throws a [StateError] if the id is unknown or the mutation is not
+  /// rejected or failed. Nothing changes in that case.
+  Future<void> discard(String id);
 
   /// Reads the saved sync state, or the initial state if none was saved.
   Future<SyncState> loadState();

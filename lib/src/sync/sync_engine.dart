@@ -32,6 +32,7 @@ final class SyncEngine {
     this.batchSize = 50,
     this.maxAttempts = 5,
     this.pageSize = 100,
+    this.purgeAcked = true,
   }) : _backoff = backoff ?? BackoffPolicy() {
     if (batchSize <= 0) {
       throw ArgumentError.value(batchSize, 'batchSize', 'Must be positive');
@@ -60,6 +61,12 @@ final class SyncEngine {
 
   /// The most changes asked for in one pull page.
   final int pageSize;
+
+  /// Whether [pushOnce] removes the mutations the server accepted.
+  ///
+  /// The server already has them, so keeping them only grows the outbox. Pass
+  /// false to keep them, for example to audit what was sent.
+  final bool purgeAcked;
 
   /// Recovers the mutations a crash left in flight.
   ///
@@ -90,10 +97,10 @@ final class SyncEngine {
   /// the batch is marked as failed and the error is rethrown, so nothing stays
   /// in flight.
   ///
-  /// Sends one batch of pending mutations and records every result.
-  ///
-  /// The report says if pending mutations are left, so the app knows whether
-  /// to call again.
+  /// When [purgeAcked] is true, the accepted mutations are then removed from
+  /// the outbox. The report lists the rejected mutations with their reasons,
+  /// and says if pending mutations are left, so the app knows whether to call
+  /// again.
   Future<PushReport> pushOnce() async {
     await _saveClock();
     await _outbox.requeueFailed(maxAttempts: maxAttempts);
@@ -104,7 +111,7 @@ final class SyncEngine {
     final results = await _send(batch);
 
     final accepted = <String>[];
-    var rejected = 0;
+    final rejections = <PushRejected>[];
     var failed = 0;
     var mostFailedSends = 0;
 
@@ -115,11 +122,9 @@ final class SyncEngine {
         case PushAccepted():
           accepted.add(mutation.id);
         case PushRejected(:final reason):
-          await _outbox.markRejected(
-            mutation.id,
-            _orElse(reason, 'No reason given'),
-          );
-          rejected++;
+          final shownReason = _orElse(reason, 'No reason given');
+          await _outbox.markRejected(mutation.id, shownReason);
+          rejections.add(PushRejected(mutation.id, shownReason));
         case PushFailed(:final error):
           await _outbox.markFailed(
             mutation.id,
@@ -133,13 +138,16 @@ final class SyncEngine {
       }
     }
 
-    if (accepted.isNotEmpty) await _outbox.markAcked(accepted);
+    if (accepted.isNotEmpty) {
+      await _outbox.markAcked(accepted);
+      if (purgeAcked) await _outbox.purgeAcked();
+    }
 
     final counts = await _outbox.counts();
 
     return PushReport(
       accepted: accepted.length,
-      rejected: rejected,
+      rejections: List.unmodifiable(rejections),
       failed: failed,
       retryAfter: _backoff.delayFor(mostFailedSends),
       hasMorePending: counts[MutationStage.pending]! > 0,

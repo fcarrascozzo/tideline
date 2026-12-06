@@ -18,6 +18,7 @@ void main() {
       records: store,
       clock: HlcClock(nodeId: 'device_1', clock: FakeClock(5000)),
       transport: transport,
+      purgeAcked: false,
     );
   });
 

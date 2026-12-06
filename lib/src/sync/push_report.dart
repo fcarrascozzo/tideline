@@ -1,9 +1,13 @@
+import 'package:collection/collection.dart';
+
+import 'push_result.dart';
+
 /// What one push pass did.
 final class PushReport {
   /// Creates a report. Everything defaults to "nothing happened".
   const PushReport({
     this.accepted = 0,
-    this.rejected = 0,
+    this.rejections = const [],
     this.failed = 0,
     this.retryAfter = Duration.zero,
     this.hasMorePending = false,
@@ -12,8 +16,16 @@ final class PushReport {
   /// How many mutations the server accepted.
   final int accepted;
 
+  /// The mutations the server refused for good in this pass, with the reason
+  /// for each, in the order they were sent.
+  ///
+  /// The records written by these mutations stay as they are: Tideline does not
+  /// roll them back. The app decides what to do, for example telling the user
+  /// or writing a corrected value as a new mutation.
+  final List<PushRejected> rejections;
+
   /// How many mutations the server refused for good.
-  final int rejected;
+  int get rejected => rejections.length;
 
   /// How many mutations failed and may be tried again.
   final int failed;
@@ -34,18 +46,23 @@ final class PushReport {
   bool operator ==(Object other) =>
       other is PushReport &&
       other.accepted == accepted &&
-      other.rejected == rejected &&
+      const ListEquality<PushRejected>().equals(other.rejections, rejections) &&
       other.failed == failed &&
       other.retryAfter == retryAfter &&
       other.hasMorePending == hasMorePending;
 
   @override
-  int get hashCode =>
-      Object.hash(accepted, rejected, failed, retryAfter, hasMorePending);
+  int get hashCode => Object.hash(
+    accepted,
+    Object.hashAll(rejections),
+    failed,
+    retryAfter,
+    hasMorePending,
+  );
 
   @override
   String toString() =>
-      'PushReport(accepted: $accepted, rejected: $rejected, '
+      'PushReport(accepted: $accepted, rejections: $rejections, '
       'failed: $failed, retryAfter: $retryAfter, '
       'hasMorePending: $hasMorePending)';
 }

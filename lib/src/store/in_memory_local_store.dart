@@ -203,6 +203,28 @@ final class InMemoryLocalStore implements LocalStore {
   }
 
   @override
+  Future<int> purgeAcked() async {
+    final before = _outbox.length;
+    _outbox.removeWhere((_, mutation) => mutation.status is MutationAcked);
+    return before - _outbox.length;
+  }
+
+  @override
+  Future<void> discard(String id) async {
+    final mutation = _outbox[id];
+    if (mutation == null) {
+      throw StateError('Mutation $id was never applied');
+    }
+
+    final status = mutation.status;
+    if (status is! MutationRejected && status is! MutationFailed) {
+      throw StateError('Mutation $id cannot be discarded: $status');
+    }
+
+    _outbox.remove(id);
+  }
+
+  @override
   Future<SyncState> loadState() async => _state;
 
   @override

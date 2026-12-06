@@ -73,7 +73,7 @@ void main() {
       await settle(network, [a]);
 
       expect(await countOf(a, MutationStage.pending), 0);
-      expect(await countOf(a, MutationStage.acked), 3);
+      expect(await countOf(a, MutationStage.acked), 0);
       expect(network.server.changeCount, 3);
     });
 

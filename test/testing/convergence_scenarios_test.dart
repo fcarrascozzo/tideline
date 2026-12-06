@@ -95,7 +95,7 @@ void main() {
       await settle(network, devices);
 
       expect(network.server.changeCount, 1);
-      expect((await a.store.counts())[MutationStage.acked], 1);
+      expect((await a.store.counts())[MutationStage.acked], 0);
       expect(await divergences(network, devices), isEmpty);
     });
 

@@ -90,7 +90,7 @@ void main() {
 
     expect(report!.push.accepted, 1);
     expect(network.server.recordOf('task', 't1'), {'title': 'Buy milk'});
-    expect(await countOf(device, MutationStage.acked), 1);
+    expect(await countOf(device, MutationStage.acked), 0);
   });
 
   test('sync brings the changes of another device', () async {

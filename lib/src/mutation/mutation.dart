@@ -71,6 +71,18 @@ final class Mutation {
     }
   }
 
+  /// Copies a mutation that was already checked, with no validation and no
+  /// copy of the payload, which is already unmodifiable.
+  Mutation._checked({
+    required this.id,
+    required this.entity,
+    required this.entityId,
+    required this.op,
+    required this.payload,
+    required this.hlc,
+    required this.status,
+  });
+
   /// Creates a pending mutation that creates or replaces an entity.
   factory Mutation.upsert({
     required String id,
@@ -196,7 +208,7 @@ final class Mutation {
   /// Where the mutation is in its lifecycle.
   final MutationStatus status;
 
-  /// The statge of [status], without its data.
+  /// The stage of [status], without its data.
   MutationStage get stage => switch (status) {
     MutationPending() => MutationStage.pending,
     MutationInFlight() => MutationStage.inFlight,
@@ -265,7 +277,7 @@ final class Mutation {
     _ => throw _invalidTransition('requeue'),
   };
 
-  Mutation _withStatus(MutationStatus next) => Mutation(
+  Mutation _withStatus(MutationStatus next) => Mutation._checked(
     id: id,
     entity: entity,
     entityId: entityId,

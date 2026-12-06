@@ -20,6 +20,7 @@ void main() {
       records: store,
       clock: clock,
       transport: transport,
+      purgeAcked: false,
     );
   });
 
@@ -119,6 +120,7 @@ void main() {
         clock: clock,
         transport: transport,
         batchSize: 2,
+        purgeAcked: false,
       );
       for (var n = 1; n <= 5; n++) {
         await enqueue(n);
@@ -142,7 +144,59 @@ void main() {
       final report = await engine.pushOnce();
 
       expect(await statusOf(1), MutationRejected('invalid'));
-      expect(report, const PushReport(rejected: 1));
+      expect(
+        report,
+        PushReport(rejections: [PushRejected(mutationId(1), 'invalid')]),
+      );
+    });
+
+    test('lists every rejection, in the order sent, with its reason', () async {
+      await enqueue(1);
+      await enqueue(2);
+      await enqueue(3);
+      transport.onPush = (batch) async => [
+        PushRejected(mutationId(3), 'third'),
+        PushAccepted(mutationId(2)),
+        PushRejected(mutationId(1), 'first'),
+      ];
+
+      final report = await engine.pushOnce();
+
+      expect(report.rejected, 2);
+      expect(report.rejections, [
+        PushRejected(mutationId(1), 'first'),
+        PushRejected(mutationId(3), 'third'),
+      ]);
+    });
+
+    test('gives a reason to a rejection that came without one', () async {
+      await enqueue(1);
+      answerWith((m) => PushRejected(m.id, '  '));
+
+      final report = await engine.pushOnce();
+
+      expect(report.rejections.single.reason, 'No reason given');
+      expect(await statusOf(1), MutationRejected('No reason given'));
+    });
+
+    test('has no rejections when none was refused', () async {
+      await enqueue(1);
+
+      final report = await engine.pushOnce();
+
+      expect(report.rejections, isEmpty);
+    });
+
+    test('hands out a list the app cannot change', () async {
+      await enqueue(1);
+      answerWith((m) => PushRejected(m.id, 'no'));
+
+      final report = await engine.pushOnce();
+
+      expect(
+        () => report.rejections.add(const PushRejected('x', 'y')),
+        throwsUnsupportedError,
+      );
     });
 
     test('records a failure and says how long to wait', () async {
@@ -191,11 +245,11 @@ void main() {
       expect(await statusOf(3), MutationFailed(1, 'busy'));
       expect(
         report,
-        const PushReport(
+        PushReport(
           accepted: 1,
-          rejected: 1,
+          rejections: [PushRejected(mutationId(2), 'no')],
           failed: 1,
-          retryAfter: Duration(seconds: 2),
+          retryAfter: const Duration(seconds: 2),
         ),
       );
     });
@@ -333,6 +387,96 @@ void main() {
       final state = await store.loadState();
       expect(state.cursor, 'c1');
       expect(state.lastHlc, clock.last);
+    });
+  });
+
+  group('purging accepted mutations', () {
+    SyncEngine engineWith({bool? purge, int batchSize = 50}) => SyncEngine(
+      outbox: store,
+      records: store,
+      clock: clock,
+      transport: transport,
+      batchSize: batchSize,
+      purgeAcked: purge ?? true,
+    );
+
+    test('is on by default', () {
+      final engine = SyncEngine(
+        outbox: store,
+        records: store,
+        clock: clock,
+        transport: transport,
+      );
+
+      expect(engine.purgeAcked, isTrue);
+    });
+
+    test('removes the accepted mutations after the push', () async {
+      await enqueue(1);
+      await enqueue(2);
+
+      final report = await engineWith().pushOnce();
+
+      expect(report.accepted, 2);
+      expect(await store.mutationOf(mutationId(1)), isNull);
+      expect(await store.mutationOf(mutationId(2)), isNull);
+      expect((await store.counts())[MutationStage.acked], 0);
+    });
+
+    test('keeps them when turned off', () async {
+      await enqueue(1);
+
+      await engineWith(purge: false).pushOnce();
+
+      expect(await statusOf(1), isA<MutationAcked>());
+    });
+
+    test('keeps the rejected and the failed mutations', () async {
+      await enqueue(1);
+      await enqueue(2);
+      await enqueue(3);
+      transport.onPush = (batch) async => [
+        PushAccepted(mutationId(1)),
+        PushRejected(mutationId(2), 'no'),
+        PushFailed(mutationId(3), 'busy'),
+      ];
+
+      await engineWith().pushOnce();
+
+      expect(await store.mutationOf(mutationId(1)), isNull);
+      expect(await statusOf(2), MutationRejected('no'));
+      expect(await statusOf(3), MutationFailed(1, 'busy'));
+    });
+
+    test('does nothing when the server accepted nothing', () async {
+      await enqueue(1);
+      await store.claimPending(limit: 1);
+      await store.markAcked([mutationId(1)]);
+      await enqueue(2);
+      answerWith((m) => PushRejected(m.id, 'no'));
+
+      await engineWith().pushOnce();
+
+      expect(await statusOf(1), isA<MutationAcked>());
+    });
+
+    test('still tells when there is more to send', () async {
+      for (var n = 1; n <= 5; n++) {
+        await enqueue(n);
+      }
+      final engine = engineWith(batchSize: 2);
+
+      var passes = 0;
+      PushReport report;
+      do {
+        report = await engine.pushOnce();
+        passes++;
+      } while (report.hasMorePending);
+
+      expect(passes, 3);
+      expect(await store.counts(), {
+        for (final stage in MutationStage.values) stage: 0,
+      });
     });
   });
 

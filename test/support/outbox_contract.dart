@@ -572,6 +572,169 @@ void outboxContract(String name, Outbox Function(String nodeId) create) {
       );
     });
 
+    group('purgeAcked', () {
+      test('returns zero when nothing is acked', () async {
+        expect(await outbox.purgeAcked(), 0);
+
+        await outbox.enqueue(upsertMutation(1));
+
+        expect(await outbox.purgeAcked(), 0);
+        expect(await outbox.mutationOf(mutationId(1)), isNotNull);
+      });
+
+      test('removes only the acked mutations and counts them', () async {
+        for (var n = 1; n <= 5; n++) {
+          await outbox.enqueue(upsertMutation(n, entityId: 'e$n'));
+        }
+        await outbox.claimPending(limit: 4);
+        await outbox.markAcked([mutationId(1), mutationId(2)]);
+        await outbox.markRejected(mutationId(3), 'no');
+        await outbox.markFailed(mutationId(4), 'timeout');
+
+        expect(await outbox.purgeAcked(), 2);
+
+        expect(await outbox.mutationOf(mutationId(1)), isNull);
+        expect(await outbox.mutationOf(mutationId(2)), isNull);
+        expect(
+          (await outbox.mutationOf(mutationId(3)))!.status,
+          MutationRejected('no'),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(4)))!.status,
+          MutationFailed(1, 'timeout'),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(5)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('leaves no acked mutation in the counts', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markAcked([mutationId(1)]);
+
+        await outbox.purgeAcked();
+
+        final counts = await outbox.counts();
+        expect(counts[MutationStage.acked], 0);
+        expect(counts.values.fold<int>(0, (a, b) => a + b), 0);
+      });
+
+      test('returns zero when called twice in a row', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markAcked([mutationId(1)]);
+
+        expect(await outbox.purgeAcked(), 1);
+        expect(await outbox.purgeAcked(), 0);
+      });
+
+      test('lets claimPending keep working on what is left', () async {
+        await outbox.enqueue(upsertMutation(1, entityId: 'a'));
+        await outbox.enqueue(upsertMutation(2, entityId: 'b'));
+        await outbox.claimPending(limit: 1);
+        await outbox.markAcked([mutationId(1)]);
+
+        await outbox.purgeAcked();
+
+        expect((await outbox.claimPending(limit: 10)).map((m) => m.id), [
+          mutationId(2),
+        ]);
+      });
+
+      test('lets the same id be queued again as pending', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markAcked([mutationId(1)]);
+        await outbox.purgeAcked();
+
+        await outbox.enqueue(upsertMutation(1));
+
+        expect(
+          (await outbox.mutationOf(mutationId(1)))!.status,
+          MutationPending(0),
+        );
+      });
+    });
+
+    group('discard', () {
+      test('removes a rejected mutation', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markRejected(mutationId(1), 'no');
+
+        await outbox.discard(mutationId(1));
+
+        expect(await outbox.mutationOf(mutationId(1)), isNull);
+        expect((await outbox.counts())[MutationStage.rejected], 0);
+      });
+
+      test('removes a failed mutation, even one at the limit', () async {
+        await outbox.enqueue(upsertMutation(1));
+        await outbox.claimPending(limit: 1);
+        await outbox.markFailed(mutationId(1), 'timeout');
+        await outbox.requeueFailed(maxAttempts: 1);
+
+        await outbox.discard(mutationId(1));
+
+        expect(await outbox.mutationOf(mutationId(1)), isNull);
+        expect((await outbox.counts())[MutationStage.failed], 0);
+      });
+
+      test('leaves the other mutations alone', () async {
+        await outbox.enqueue(upsertMutation(1, entityId: 'a'));
+        await outbox.enqueue(upsertMutation(2, entityId: 'b'));
+        await outbox.enqueue(upsertMutation(3, entityId: 'c'));
+        await outbox.claimPending(limit: 2);
+        await outbox.markRejected(mutationId(1), 'no');
+        await outbox.markFailed(mutationId(2), 'timeout');
+
+        await outbox.discard(mutationId(1));
+
+        expect(
+          (await outbox.mutationOf(mutationId(2)))!.status,
+          MutationFailed(1, 'timeout'),
+        );
+        expect(
+          (await outbox.mutationOf(mutationId(3)))!.status,
+          MutationPending(0),
+        );
+      });
+
+      test('throws for an id that was never queued', () async {
+        await expectLater(outbox.discard(mutationId(9)), throwsStateError);
+      });
+
+      test(
+        'throws and changes nothing when the mutation is not stuck',
+        () async {
+          await outbox.enqueue(upsertMutation(1, entityId: 'a'));
+          await outbox.enqueue(upsertMutation(2, entityId: 'b'));
+          await outbox.claimPending(limit: 2);
+          await outbox.markAcked([mutationId(1)]);
+          await outbox.enqueue(upsertMutation(3, entityId: 'c'));
+
+          for (final n in [1, 2, 3]) {
+            await expectLater(outbox.discard(mutationId(n)), throwsStateError);
+          }
+
+          expect(
+            (await outbox.mutationOf(mutationId(1)))!.status,
+            isA<MutationAcked>(),
+          );
+          expect(
+            (await outbox.mutationOf(mutationId(2)))!.status,
+            MutationInFlight(0),
+          );
+          expect(
+            (await outbox.mutationOf(mutationId(3)))!.status,
+            MutationPending(0),
+          );
+        },
+      );
+    });
+
     group('requeueFailed', () {
       test('puts a failed mutation back with the attempts kept', () async {
         await outbox.enqueue(upsertMutation(1));
