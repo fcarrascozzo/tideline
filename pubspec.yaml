@@ -1,6 +1,6 @@
 name: tideline
 description: "Offline-first sync engine for pure Dart: outbox, hybrid logical clocks, pluggable conflict resolution and storage/transport."
-version: 1.0.0
+version: 1.0.1
 repository: https://github.com/fcarrascozzo/tideline
 issue_tracker: https://github.com/fcarrascozzo/tideline/issues
 topics:

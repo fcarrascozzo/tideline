@@ -1,10 +1,10 @@
 # Tideline
 
-<img src="doc/images/tideline-banner.svg" alt="Tideline, an offline-first sync engine for pure Dart" width="100%">
+<img src="https://raw.githubusercontent.com/fcarrascozzo/tideline/main/doc/images/tideline-banner.png" alt="Tideline, an offline-first sync engine for pure Dart" width="100%">
 
 Offline-first sync engine for pure Dart.
 
-[Leia em português](README.pt-BR.md)
+[Leia em português](https://github.com/fcarrascozzo/tideline/blob/main/README.pt-BR.md)
 
 ## Why
 
@@ -49,7 +49,7 @@ dependencies:
   tideline: ^1.0.0
 ```
 
-A complete example is in [example/tideline_example.dart](example/tideline_example.dart).
+A complete example is in [example/tideline_example.dart](https://github.com/fcarrascozzo/tideline/blob/main/example/tideline_example.dart).
 
 ## Concepts
 
@@ -367,4 +367,4 @@ dart analyze
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/fcarrascozzo/tideline/blob/main/LICENSE).

@@ -1,3 +1,8 @@
+## 1.0.1
+
+- Fix the README on the package page: the banner is now a PNG, and the links to the
+  Portuguese README, the example and the license are absolute.
+
 ## 1.0.0
 
 First release.

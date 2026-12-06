@@ -1,6 +1,6 @@
 # Tideline
 
-<img src="doc/images/tideline-banner.svg" alt="Tideline, motor de sincronização offline-first para Dart puro" width="100%">
+<img src="doc/images/tideline-banner.png" alt="Tideline, motor de sincronização offline-first para Dart puro" width="100%">
 
 Motor de sincronização offline-first para Dart puro.
 
