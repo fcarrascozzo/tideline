@@ -82,10 +82,14 @@ final class SyncEngine {
 
   /// Sends one batch of pending mutations and records every result.
   ///
+  /// It first saves the last timestamp of the clock in the sync state, so the
+  /// timestamps of the mutations about to be sent survive a restart.
+  ///
   /// If the transport throws something that is not a [TransportException],
   /// the batch is marked as failed and the error is rethrown, so nothing stays
   /// in flight.
   Future<PushReport> pushOnce() async {
+    await _saveClock();
     await _outbox.requeueFailed(maxAttempts: maxAttempts);
 
     final batch = await _outbox.claimPending(limit: batchSize);
@@ -203,6 +207,14 @@ final class SyncEngine {
       byId.putIfAbsent(result.mutationId, () => result);
     }
     return byId;
+  }
+
+  /// Saves the last timestamp of the clock in the sync state, if it changed.
+  Future<void> _saveClock() async {
+    final state = await _outbox.loadState();
+    if (state.lastHlc == _clock.last) return;
+
+    await _outbox.saveState(state.copyWith(lastHlc: _clock.last));
   }
 
   static String _orElse(String text, String fallback) =>

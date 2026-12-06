@@ -247,6 +247,36 @@ void main() {
     });
   });
 
+  group('the clock in the sync state', () {
+    test('pushOnce saves the last timestamp before sending', () async {
+      clock.send();
+      await enqueue(1);
+
+      await engine.pushOnce();
+
+      expect((await store.loadState()).lastHlc, clock.last);
+    });
+
+    test('pushOnce saves it even when there is nothing to send', () async {
+      clock.send();
+
+      await engine.pushOnce();
+
+      expect((await store.loadState()).lastHlc, clock.last);
+    });
+
+    test('pushOnce leaves the cursor alone', () async {
+      await store.saveState((await store.loadState()).copyWith(cursor: 'c1'));
+      clock.send();
+
+      await engine.pushOnce();
+
+      final state = await store.loadState();
+      expect(state.cursor, 'c1');
+      expect(state.lastHlc, clock.last);
+    });
+  });
+
   test('rejects a batch size or attempt limit that is not positive', () {
     expect(
       () => SyncEngine(
