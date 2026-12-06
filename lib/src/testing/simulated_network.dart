@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../clock.dart';
 import 'fault_plan.dart';
+import 'simulated_server.dart';
 
 /// The simulated network: a seed, virtual time and the faults.
 ///
@@ -21,10 +22,12 @@ final class SimulatedNetwork implements Clock {
   SimulatedNetwork({
     required this.seed,
     FaultPlan? plan,
+    SimulatedServer? server,
     this.startMs = 1700000000000,
     this.minLatencyMs = 5,
     this.maxLatencyMs = 50,
   }) : plan = plan ?? FaultPlan.none,
+       server = server ?? SimulatedServer(),
        _random = Random(seed) {
     if (minLatencyMs < 0) {
       throw ArgumentError.value(
@@ -56,6 +59,9 @@ final class SimulatedNetwork implements Clock {
 
   /// The faults the network applies now. A test may change it between steps.
   FaultPlan plan;
+
+  /// The server every simulated device talks to.
+  final SimulatedServer server;
 
   final Random _random;
 
