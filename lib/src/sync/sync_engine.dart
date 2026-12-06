@@ -142,8 +142,9 @@ final class SyncEngine {
   ///
   /// For each page it first absorbs every timestamp in the clock, so a page
   /// with a timestamp too far ahead is not applied at all. Then it applies the
-  /// changes and saves the new cursor. A page applied twice, after a crash,
-  /// ends in the same records.
+  /// changes and saves the new cursor. A change that loses to a newer write
+  /// the device already holds is skipped and not counted. A page applied
+  /// twice, after a crash, ends in the same records.
   ///
   /// A [TransportException] or an [HlcException] goes up to the caller, and the
   /// cursor stays where the last good page left it. Throws a [StateError] if
@@ -168,27 +169,26 @@ final class SyncEngine {
       }
 
       for (final change in page.changes) {
-        switch (change.op) {
-          case MutationOp.upsert:
-            await _records.put(
-              change.entity,
-              change.entityId,
-              change.payload!,
-              hlc: change.hlc,
-            );
-          case MutationOp.delete:
-            await _records.remove(
-              change.entity,
-              change.entityId,
-              hlc: change.hlc,
-            );
-        }
+        final accepted = switch (change.op) {
+          MutationOp.upsert => await _records.put(
+            change.entity,
+            change.entityId,
+            change.payload!,
+            hlc: change.hlc,
+          ),
+          MutationOp.delete => await _records.remove(
+            change.entity,
+            change.entityId,
+            hlc: change.hlc,
+          ),
+        };
+
+        if (accepted) applied++;
       }
 
       state = state.copyWith(cursor: page.nextCursor, lastHlc: _clock.last);
       await _outbox.saveState(state);
 
-      applied += page.changes.length;
       pages++;
 
       if (!page.hasMore) return PullReport(applied: applied, pages: pages);

@@ -3,7 +3,9 @@ final class PullReport {
   /// Creates a report. Everything defaults to "nothing happened".
   const PullReport({this.applied = 0, this.pages = 0});
 
-  /// How many remote changes were applied to the record store.
+  /// How many remote changes the record store accepted.
+  ///
+  /// A change that lost to a newer write on this device does not count.
   final int applied;
 
   /// How many pages were fetched from the server.

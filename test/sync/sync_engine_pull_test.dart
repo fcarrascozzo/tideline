@@ -3,6 +3,7 @@ import 'package:tideline/tideline.dart';
 
 import '../support/fake_clock.dart';
 import '../support/fake_transport.dart';
+import '../support/mutation_fixtures.dart';
 
 void main() {
   late InMemoryLocalStore store;
@@ -32,12 +33,12 @@ void main() {
     hlc: stamp(ms),
   );
 
-  RemoteChange delete(String id) => RemoteChange(
+  RemoteChange delete(String id, {int ms = 1000}) => RemoteChange(
     entity: 'task',
     entityId: id,
     op: MutationOp.delete,
     payload: null,
-    hlc: stamp(1000),
+    hlc: stamp(ms),
   );
 
   void serve(List<PullResult> pages) {
@@ -207,6 +208,131 @@ void main() {
       await engine.pullOnce();
 
       expect(await store.recordOf('task', 't1'), {'title': 'a'});
+    });
+
+    group('conflicts', () {
+      test('a remote change older than the local one loses', () async {
+        await store.applyLocal(upsertMutation(1, payload: {'title': 'local'}));
+        serve([
+          PullResult(
+            changes: [upsert('t1', 'remote', ms: 500)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(await store.recordOf('task', 't1'), {'title': 'local'});
+        expect(report, const PullReport(applied: 0, pages: 1));
+        expect(await savedCursor(), 'c1');
+      });
+
+      test('a remote change newer than the local one wins', () async {
+        await store.applyLocal(upsertMutation(1, payload: {'title': 'local'}));
+        serve([
+          PullResult(
+            changes: [upsert('t1', 'remote', ms: 2000)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(await store.recordOf('task', 't1'), {'title': 'remote'});
+        expect(report, const PullReport(applied: 1, pages: 1));
+      });
+
+      test('the pending local mutation stays in the outbox', () async {
+        await store.applyLocal(upsertMutation(1));
+        serve([
+          PullResult(
+            changes: [upsert('t1', 'remote', ms: 2000)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        await engine.pullOnce();
+
+        expect(await store.claimPending(limit: 10), hasLength(1));
+      });
+
+      test('the echo of a local mutation is not counted', () async {
+        final mutation = upsertMutation(1, payload: {'title': 'local'});
+        await store.applyLocal(mutation);
+        serve([
+          PullResult(
+            changes: [
+              RemoteChange(
+                entity: 'task',
+                entityId: 't1',
+                op: MutationOp.upsert,
+                payload: {'title': 'local'},
+                hlc: mutation.hlc,
+              ),
+            ],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(report, const PullReport(applied: 0, pages: 1));
+        expect(await store.recordOf('task', 't1'), {'title': 'local'});
+      });
+
+      test('an older upsert after a delete does not bring it back', () async {
+        serve([
+          PullResult(
+            changes: [delete('t1', ms: 2000), upsert('t1', 'old', ms: 1000)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(await store.recordOf('task', 't1'), isNull);
+        expect(report, const PullReport(applied: 1, pages: 1));
+      });
+
+      test('a newer upsert after a delete brings the record back', () async {
+        serve([
+          PullResult(
+            changes: [delete('t1', ms: 1000), upsert('t1', 'back', ms: 2000)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(await store.recordOf('task', 't1'), {'title': 'back'});
+        expect(report, const PullReport(applied: 2, pages: 1));
+      });
+
+      test('a delete older than the record does not remove it', () async {
+        await store.put('task', 't1', {'title': 'new'}, hlc: stamp(2000));
+        serve([
+          PullResult(changes: [delete('t1', ms: 1000)], nextCursor: 'c1'),
+        ]);
+
+        final report = await engine.pullOnce();
+
+        expect(await store.recordOf('task', 't1'), {'title': 'new'});
+        expect(report, const PullReport(applied: 0, pages: 1));
+      });
+
+      test('the clock absorbs the stamp of a change that loses', () async {
+        await store.put('task', 't1', {'title': 'new'}, hlc: stamp(6000));
+        serve([
+          PullResult(
+            changes: [upsert('t1', 'old', ms: 5500)],
+            nextCursor: 'c1',
+          ),
+        ]);
+
+        await engine.pullOnce();
+
+        expect(clock.last.physicalMs, 5500);
+      });
     });
   });
 
