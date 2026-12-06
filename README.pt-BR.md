@@ -48,9 +48,14 @@ Disponível hoje:
 - `package:tideline/testing.dart`: um simulador de rede para testes, com falhas por semente
   e tempo virtual. Veja [Testando com o simulador](#testando-com-o-simulador).
 
-Planejado:
+## Instalação
 
-1. Documentação e exemplos.
+```yaml
+dependencies:
+  tideline: ^1.0.0
+```
+
+Um exemplo completo está em [example/tideline_example.dart](example/tideline_example.dart).
 
 ## Conceitos
 
@@ -109,6 +114,10 @@ Para mostrar o estado da fila, pergunte à outbox:
 - `requeue(id)` devolve uma mutação `Failed` à fila com as tentativas zeradas. É a saída
   para uma que bateu no `maxAttempts`. Uma `Rejected` não volta, porque o servidor
   recusou de vez.
+- `discard(id)` remove da fila uma mutação recusada ou falha, por exemplo quando o usuário
+  a dispensa. Ele não mexe no registro: a escrita local continua como está.
+- `purgeAcked()` remove todas as mutações aceitas e diz quantas foram. O `SyncEngine` faz
+  isso sozinho depois de cada push, então a fila só guarda o que ainda está em aberto.
 
 ## Uso
 
@@ -195,6 +204,17 @@ O `SyncEngine` leva os dados entre o seu `LocalStore` e um servidor, por um
   fila ainda tem pendentes, e então o app deve chamar de novo na hora. As mutações que
   falharam no passe não são pendentes: voltam no começo do próximo passe, e o
   `retryAfter` diz quando chamar.
+- O `rejections` do relatório do push lista as mutações que o servidor recusou de vez, cada
+  uma com o motivo. O Tideline não desfaz o registro, porque não guarda a versão anterior.
+  Avise o usuário, ou grave um valor corrigido como mutação nova, que tem carimbo mais
+  novo e por isso vence. O `discard(id)` tira a recusada da fila.
+- O motor remove as mutações aceitas depois de cada push. Passe `purgeAcked: false` para
+  mantê-las, por exemplo para auditar o que foi enviado.
+- Um pull que lança `HlcException` (`HlcDriftException`) quer dizer que um carimbo do
+  servidor está adiantado demais em relação ao relógio do aparelho: o relógio do aparelho
+  está errado, ou o servidor emitiu um carimbo no futuro. O cursor não anda, então todo
+  pull falha até um dos dois ser corrigido. Nada se perde. Avise o usuário em vez de
+  repetir em laço.
 
 ### Conflitos
 
@@ -309,6 +329,30 @@ Future<void> main() async {
 
 Rode o mesmo cenário em muitas sementes. Quando uma falha, o `divergences` e o `settle`
 põem a semente na mensagem, e rodar essa semente de novo repete a falha.
+
+## Requisitos do servidor
+
+O Tideline não traz servidor. O servidor que você escrever precisa seguir algumas regras, e
+o `SimulatedServer` de `package:tideline/testing.dart` é uma referência que funciona:
+
+- **Idempotente pelo id da mutação.** O `id` da mutação é a chave de idempotência. Uma
+  segunda mutação com um id que o servidor já processou é respondida como aceita, e não é
+  aplicada de novo.
+- **Um resultado por mutação.** O `push` responde cada mutação do lote com aceita, recusada
+  de vez ou falha. Uma mutação sem resposta conta como falha.
+- **O `Hlc` decide.** Quando duas escritas tocam o mesmo registro, vence a de maior `Hlc`,
+  não importa a ordem em que chegaram. Use a mesma regra dos aparelhos, senão eles não
+  convergem. Compare os carimbos com `Hlc.compareTo`, ou como o texto do `Hlc.encode`,
+  que ordena igual.
+- **Guarde os deletes como tombstones.** Um delete é uma escrita com `Hlc`. Se o servidor o
+  esquece, um upsert mais velho que chega tarde traz o registro de volta. Os tombstones
+  ficam para sempre por enquanto.
+- **Um feed de mudanças com cursor.** O `pull` devolve as mudanças depois de um cursor
+  opaco, na ordem em que o servidor as aceitou, e sempre responde com um cursor. Só entra
+  no feed a escrita que venceu. O eco das escritas do próprio aparelho é inofensivo.
+- **Nunca emita um carimbo no futuro.** Um aparelho recusa a página cujo carimbo está mais
+  de um minuto adiantado em relação ao relógio dele, e o pull dele para até isso ser
+  corrigido.
 
 ## Requisitos
 

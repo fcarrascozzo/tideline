@@ -166,6 +166,12 @@ final class SyncEngine {
   /// A [TransportException] or an [HlcException] goes up to the caller, and the
   /// cursor stays where the last good page left it. Throws a [StateError] if
   /// the server says there is more but does not move the cursor.
+  ///
+  /// An [HlcDriftException] means a timestamp from the server is too far ahead
+  /// of the device clock: the device clock is wrong, or the server issued a
+  /// timestamp in the future. The cursor does not move, so every pull fails
+  /// until one of the two is fixed. Nothing is lost, so the app should tell
+  /// the user instead of retrying in a loop.
   Future<PullReport> pullOnce() async {
     var state = await _outbox.loadState();
     var applied = 0;

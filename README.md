@@ -42,9 +42,14 @@ Available today:
 - `package:tideline/testing.dart`: a network simulator for tests, with seeded faults and
   virtual time. See [Testing with the simulator](#testing-with-the-simulator).
 
-Planned:
+## Install
 
-1. Documentation and examples.
+```yaml
+dependencies:
+  tideline: ^1.0.0
+```
+
+A complete example is in [example/tideline_example.dart](example/tideline_example.dart).
 
 ## Concepts
 
@@ -101,6 +106,10 @@ To show the state of the queue, ask the outbox:
 - `requeue(id)` puts a failed mutation back in the queue with its attempts reset. It is
   the way out for one that reached `maxAttempts`. A rejected mutation cannot come back,
   because the server refused it for good.
+- `discard(id)` removes a rejected or failed mutation from the queue, for example when the
+  user dismisses it. It does not touch the record: the local write stays as it is.
+- `purgeAcked()` removes every accepted mutation and says how many. The `SyncEngine` does
+  it by itself after each push, so the queue only holds what is still open.
 
 ## Usage
 
@@ -187,6 +196,16 @@ The `SyncEngine` moves data between your `LocalStore` and a server, through a
   the queue still holds pending ones, and then the app should call again right away.
   Mutations that failed in the pass are not pending: they come back at the start of the
   next pass, and `retryAfter` says when to call.
+- `rejections` in the push report lists the mutations the server refused for good, each
+  with its reason. Tideline does not roll the record back, because it does not keep the
+  previous version. Tell the user, or write a corrected value as a new mutation, which has
+  a newer timestamp and so wins. `discard(id)` clears the rejected one from the queue.
+- The engine removes accepted mutations after each push. Pass `purgeAcked: false` to keep
+  them, for example to audit what was sent.
+- A pull that throws `HlcException` (`HlcDriftException`) means a timestamp from the server
+  is too far ahead of the device clock: the device clock is wrong, or the server issued a
+  timestamp in the future. The cursor does not move, so every pull fails until one of the
+  two is fixed. Nothing is lost. Tell the user instead of retrying in a loop.
 
 ### Conflicts
 
@@ -299,6 +318,29 @@ Future<void> main() async {
 
 Run the same scenario over many seeds. When one fails, `divergences` and `settle` put the
 seed in the message, and running that seed again repeats the failure.
+
+## Server requirements
+
+Tideline does not ship a server. Whatever server you write has to follow a few rules, and
+`SimulatedServer` in `package:tideline/testing.dart` is a working reference:
+
+- **Idempotent by mutation id.** The `id` of a mutation is the idempotency key. A second
+  mutation with an id the server already processed is answered as accepted, and not
+  applied again.
+- **One result per mutation.** `push` answers every mutation of the batch with accepted,
+  rejected for good, or failed. A mutation with no answer counts as failed.
+- **The `Hlc` decides.** When two writes touch the same record, the one with the greater
+  `Hlc` wins, whatever the order they arrived in. Use the same rule as the devices, or
+  they will not converge. Compare the timestamps with `Hlc.compareTo`, or as the text
+  from `Hlc.encode`, which sorts the same way.
+- **Keep deletes as tombstones.** A delete is a write with an `Hlc`. If the server forgets
+  it, an older upsert that arrives late brings the record back. Tombstones are kept
+  forever for now.
+- **A change feed with a cursor.** `pull` returns the changes after an opaque cursor, in
+  the order the server accepted them, and always answers with a cursor. Only a write that
+  won belongs in the feed. The echo of a device's own writes is harmless.
+- **Never issue a timestamp in the future.** A device refuses a page whose timestamp is
+  more than a minute ahead of its own clock, and its pull stops until that is fixed.
 
 ## Requirements
 
