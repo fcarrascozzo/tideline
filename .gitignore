@@ -1,5 +1,5 @@
 # Local docs and AI instructions
-docs/
+docs
 CLAUDE.md
 .markdownlint.json
 
